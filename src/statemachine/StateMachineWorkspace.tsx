@@ -3,6 +3,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } 
 import { useSdd } from '../store'
 import type { IssueSeverity } from '../types'
 import { StateMachineCanvas } from './Canvas'
+import { PetriView } from './PetriView'
 import { Inspector } from './Inspector'
 import { TransitionTable } from './TransitionTable'
 import { ValidationPanel } from './ValidationPanel'
@@ -52,6 +53,8 @@ export function StateMachineWorkspace() {
   const [sideHeight, setSideHeight] = useState<number>(() =>
     readSaved(SIDE_HEIGHT_KEY, DEFAULT_SIDE_HEIGHT, MIN_SIDE_HEIGHT, MAX_SIDE_HEIGHT))
   const [resizing, setResizing] = useState(false)
+  /** Main-area view: the state-machine canvas or the derived Petri net. */
+  const [mainView, setMainView] = useState<'machine' | 'petri'>('machine')
   const mainRef = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
 
@@ -126,6 +129,26 @@ export function StateMachineWorkspace() {
           aria-label="State machine name"
         />
         <button onClick={addState}>+ Add state</button>
+        <div className="sm-view-toggle" role="tablist" aria-label="Chapter 4 view">
+          <button
+            role="tab"
+            aria-selected={mainView === 'machine'}
+            className={mainView === 'machine' ? 'active' : ''}
+            onClick={() => setMainView('machine')}
+            title="The state-machine canvas — drag states, click edges"
+          >
+            State machine
+          </button>
+          <button
+            role="tab"
+            aria-selected={mainView === 'petri'}
+            className={mainView === 'petri' ? 'active' : ''}
+            onClick={() => setMainView('petri')}
+            title="The derived Petri net — places, transitions and the moving token"
+          >
+            Petri view
+          </button>
+        </div>
         <span className="spacer" />
         <div className="sm-tabs" role="tablist">
           <button role="tab" aria-selected={sideTab === 'inspector'} className={sideTab === 'inspector' ? 'active' : ''} onClick={() => setSideTab('inspector')}>
@@ -161,7 +184,7 @@ export function StateMachineWorkspace() {
         } as CSSProperties}
       >
         <div className="sm-canvas">
-          <StateMachineCanvas />
+          {mainView === 'machine' ? <StateMachineCanvas /> : <PetriView />}
         </div>
         <div
           className="sm-resizer"

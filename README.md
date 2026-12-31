@@ -115,6 +115,15 @@ npm test
   text body, no client-side encoding). Privacy note: by default the source goes
   to the public `kroki.io`; self-host Kroki/PlantUML and change `KROKI_URL` in
   `src/plantuml.ts` for intranet use. The export dialog works offline regardless.
+- **Petri view** (toolbar toggle next to *+ Add state*): the machine **derived
+  as a Petri net** — places (circles, double ring = final), transition bars,
+  arcs place→bar→place — and, the point of the view, the **token**: a dot on
+  the place of the current marking. It is live — while the simulation runs the
+  token moves with every event — which makes concurrency, synchronization and
+  conflicts visible in a way the single-token state walk hides. Read-only:
+  clicks select the underlying state/transition; the net is never stored
+  (`buildPetriNet` is a pure function over the model), so it can never drift
+  from the machine.
 
 **Verification checks**
 
@@ -238,6 +247,7 @@ src/
 ├── migrate.ts        # v1 (free-HTML chapters) → structured model; v2 → v3 (diagrams) migration
 ├── validation.ts     # state machine verification rules (pure functions over the model)
 ├── crosscheck.ts     # cross-chapter consistency checks (UC ↔ rules ↔ transitions ↔ diagrams)
+├── petri.ts          # Petri-net derivation of the state machine (pure: places, bars, arcs, marking)
 ├── DocumentCheckModal.tsx # the document check — all issues grouped by chapter
 ├── coupling.ts       # coupling-map graph builder (pure: entities, wires, deterministic layout)
 ├── CouplingMap.tsx   # full-screen React Flow view of the coupling graph
@@ -257,8 +267,9 @@ src/
 │   ├── SequenceImportDialog.tsx # paste/file PlantUML → live preview → import (chapter 3)
 │   └── RulesChapter.tsx        # structured functional rules (chapter 5)
 └── statemachine/
-    ├── StateMachineWorkspace.tsx  # toolbar + canvas + side panel layout
+    ├── StateMachineWorkspace.tsx  # toolbar + canvas + side panel layout (machine / Petri toggle)
     ├── Canvas.tsx                # React Flow: views derived from the model
+    ├── PetriView.tsx             # the derived Petri net — places, bars, live token, legend
     ├── Inspector.tsx             # edit selected state / transition
     ├── TransitionTable.tsx       # transition table + completeness matrix
     ├── ValidationPanel.tsx       # issues list, click-to-focus

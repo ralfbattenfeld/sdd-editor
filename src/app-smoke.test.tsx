@@ -47,4 +47,24 @@ describe('App smoke', () => {
     fireEvent.click(overlay!.querySelector('button[aria-label="Close coupling map"]')!)
     expect(container.querySelector('[role="dialog"][aria-label="Coupling map"]')).toBeNull()
   })
+
+  it('switches chapter 4 to the derived Petri view', () => {
+    localStorage.clear()
+    const { container } = render(<App />)
+    // Open chapter 4 …
+    fireEvent.click(Array.from(container.querySelectorAll('.sidebar button')).find(b => b.textContent?.includes('4 · State Machine'))!)
+    // … and toggle the main view.
+    fireEvent.click(Array.from(container.querySelectorAll('.sm-view-toggle button')).find(b => b.textContent === 'Petri view')!)
+
+    const view = container.querySelector('.petri-view')
+    expect(view).not.toBeNull()
+    // The sample derives 5 places and 7 transition bars …
+    expect(view!.querySelectorAll('.petri-place').length).toBe(5)
+    expect(view!.querySelectorAll('.petri-trans').length).toBe(7)
+    // … and the initial-marking token sits on Created (st-created is initial).
+    expect(view!.querySelectorAll('.petri-token').length).toBe(1)
+    expect(view!.textContent).toContain('initial marking')
+    // The legend explains the notation.
+    expect(view!.textContent).toContain('place = state')
+  })
 })
