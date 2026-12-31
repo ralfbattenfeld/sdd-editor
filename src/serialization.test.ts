@@ -53,6 +53,24 @@ describe('Markdown round-trip', () => {
     expect(withoutPositions(comparable(imported!))).toEqual(withoutPositions(comparable(doc)))
   })
 
+  it('round-trips the sequence diagram’s use-case link', () => {
+    const doc = sampleDocument()
+    const md = toMarkdown(doc)
+    expect(md).toContain('**Use case:** UC-01')
+    expect(md).toContain('**Use case:** UC-02')
+    const imported = fromMarkdown(md)
+    expect(imported?.diagrams.map(d => d.useCase)).toEqual(['UC-01', 'UC-02'])
+  })
+
+  it('imports older exports without a use-case link (field defaults to empty)', () => {
+    const doc = sampleDocument()
+    doc.diagrams.forEach(d => { d.useCase = '' })
+    const md = toMarkdown(doc)
+    expect(md).not.toContain('**Use case:**')
+    const imported = fromMarkdown(md)
+    expect(imported?.diagrams.every(d => d.useCase === '')).toBe(true)
+  })
+
   it('rejects documents that are not ours', () => {
     expect(fromMarkdown('# Just a note\n\nHello.')).toBeNull()
     expect(fromMarkdown('')).toBeNull()
@@ -81,6 +99,13 @@ describe('AsciiDoc export', () => {
     const imported = fromAsciiDoc(toAsciiDoc(doc))
     expect(imported).not.toBeNull()
     expect(withoutPositions(comparable(imported!))).toEqual(withoutPositions(comparable(doc)))
+  })
+
+  it('round-trips the sequence diagram’s use-case link', () => {
+    const adoc = toAsciiDoc(sampleDocument())
+    expect(adoc).toContain('*Use case:* UC-01')
+    const imported = fromAsciiDoc(adoc)
+    expect(imported?.diagrams.map(d => d.useCase)).toEqual(['UC-01', 'UC-02'])
   })
 })
 
@@ -188,6 +213,7 @@ describe('sequence diagrams (chapter 3)', () => {
     const diagram: SequenceDiagram = {
       id: 'seq-x',
       title: 'Kinds',
+      useCase: '',
       participants: [
         { id: 'a', name: 'A', kind: 'actor' },
         { id: 'b', name: 'B', kind: 'participant' },

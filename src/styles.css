@@ -49,8 +49,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
   font-size: 12px; padding: 4px 10px; border-radius: 999px;
   background: #f0fdf4; color: #2e7d32; white-space: nowrap;
 }
+.issue-summary:hover { background: #dcfce7; }
 .issue-summary.has-warnings { background: #fffbeb; color: #b45309; }
+.issue-summary.has-warnings:hover { background: #fef3c7; }
 .issue-summary.has-errors { background: #fdecea; color: #c62828; font-weight: 600; }
+.issue-summary.has-errors:hover { background: #fbd9d7; }
 
 .body { flex: 1; display: flex; min-height: 0; }
 .sidebar {
@@ -401,6 +404,21 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
 .seq-import-warnings summary { cursor: pointer; color: #b45309; font-size: 12.5px; }
 .seq-import-warnings ul { margin: 4px 0; padding-left: 20px; font-size: 12px; color: #64748b; }
 .seq-import-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.seq-uc { width: 150px; flex-shrink: 0; }
+.seq-uc.has-issue { border-color: #e5484d; background: #fef2f2; }
+.uc-ref-input.has-issue { border-color: #e5484d; background: #fef2f2; }
+.entity-issue {
+  border-left: 3px solid #e5484d; background: #fdecea; color: #b91c1c;
+  border-radius: 6px; padding: 6px 10px; font-size: 12.5px; margin: 0 0 10px;
+}
+.entity-issue.warn { border-left-color: #f59e0b; background: #fffbeb; color: #b45309; }
+
+/* ---------- document check (top bar) ---------- */
+.check-list { display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+.check-group h3 { margin: 4px 0 6px; font-size: 13px; }
+.check-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.check-group .issue { align-items: center; }
+.check-go { margin-left: auto; flex-shrink: 0; white-space: nowrap; }
 
 /* ---------- chapter 5: functional rules ---------- */
 .rules-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }

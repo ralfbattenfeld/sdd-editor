@@ -318,6 +318,7 @@ function parseSequencePuml(puml: string): {
 function buildSequenceDiagram(
   baseId: string,
   title: string,
+  useCase: string,
   participantRows: string[][],
   messageRows: string[][],
   puml: string,
@@ -380,7 +381,7 @@ function buildSequenceDiagram(
     })
   }
 
-  return { id: baseId, title, participants, messages }
+  return { id: baseId, title, useCase, participants, messages }
 }
 
 /* ================= Markdown export ================= */
@@ -465,7 +466,12 @@ export function toMarkdown(doc: DocumentModel): string {
     out.push('')
     out.push(`### ${mdCell(diagram.title)}`)
     out.push('')
-    // The rendered diagram first; the tables below are authoritative on import.
+    // The traceability link to chapter 2 — authoritative on import.
+    if (diagram.useCase.trim()) {
+      out.push(`**Use case:** ${mdCell(diagram.useCase.trim())}`)
+      out.push('')
+    }
+    // The rendered diagram next; the tables below are authoritative on import.
     out.push('```plantuml')
     out.push(toSequencePlantUml(diagram))
     out.push('```')
@@ -640,11 +646,12 @@ export function fromMarkdown(text: string): DocumentModel | null {
   return { title, intro, useCases, diagrams, rules: buildRules(ruleRows), machine }
 }
 
-/** Parse one `### <title>` sequence-diagram block: participants/messages tables + PlantUML block. */
+/** Parse one `### <title>` sequence-diagram block: use-case link, participants/messages tables + PlantUML block. */
 function parseSequenceBlockMd(heading: string, lines: string[]): SequenceDiagram {
   const participantRows: string[][] = []
   const messageRows: string[][] = []
   const pumlLines: string[] = []
+  let useCase = ''
   let inFence = false
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]
@@ -655,6 +662,11 @@ function parseSequenceBlockMd(heading: string, lines: string[]): SequenceDiagram
     if (inFence) {
       if (line.trim() === '```') inFence = false
       else pumlLines.push(line)
+      continue
+    }
+    const useCaseMatch = line.trim().match(/^\*\*Use case:\*\*\s*(.*)$/)
+    if (useCaseMatch) {
+      useCase = useCaseMatch[1].trim()
       continue
     }
     if (line.trim().startsWith('|')) {
@@ -668,7 +680,7 @@ function parseSequenceBlockMd(heading: string, lines: string[]): SequenceDiagram
     }
   }
   const baseId = `seq-${String((sequenceCounter += 1)).padStart(2, '0')}`
-  return buildSequenceDiagram(baseId, heading, participantRows, messageRows, pumlLines.join('\n'))
+  return buildSequenceDiagram(baseId, heading, useCase, participantRows, messageRows, pumlLines.join('\n'))
 }
 
 /** Parse one `### UC-…` block: field table, labelled lines, flow tables. */
@@ -822,7 +834,12 @@ export function toAsciiDoc(doc: DocumentModel): string {
     out.push('')
     out.push(`=== ${mdCell(diagram.title)}`)
     out.push('')
-    // The rendered diagram first; the tables below are authoritative on import.
+    // The traceability link to chapter 2 — authoritative on import.
+    if (diagram.useCase.trim()) {
+      out.push(`*Use case:* ${mdCell(diagram.useCase.trim())}`)
+      out.push('')
+    }
+    // The rendered diagram next; the tables below are authoritative on import.
     out.push(`[plantuml, seq-diagram-${index + 1}, svg]`)
     out.push('----')
     out.push(toSequencePlantUml(diagram))
@@ -943,11 +960,12 @@ export function fromAsciiDoc(text: string): DocumentModel | null {
   return { title, intro, useCases, diagrams, rules, machine }
 }
 
-/** Parse one `=== <title>` AsciiDoc sequence-diagram block (tables + listing). */
+/** Parse one `=== <title>` AsciiDoc sequence-diagram block (use-case link, tables + listing). */
 function parseSequenceBlockAdoc(heading: string, lines: string[]): SequenceDiagram {
   const participantRows: string[][] = []
   const messageRows: string[][] = []
   const pumlLines: string[] = []
+  let useCase = ''
   let inListing = false
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]
@@ -957,6 +975,11 @@ function parseSequenceBlockAdoc(heading: string, lines: string[]): SequenceDiagr
     }
     if (inListing) {
       pumlLines.push(line)
+      continue
+    }
+    const useCaseMatch = line.trim().match(/^\*Use case:\*\s*(.*)$/)
+    if (useCaseMatch) {
+      useCase = useCaseMatch[1].trim()
       continue
     }
     if (line.trim().startsWith('[cols=')) {
@@ -970,7 +993,7 @@ function parseSequenceBlockAdoc(heading: string, lines: string[]): SequenceDiagr
     }
   }
   const baseId = `seq-${String((sequenceCounter += 1)).padStart(2, '0')}`
-  return buildSequenceDiagram(baseId, heading, participantRows, messageRows, pumlLines.join('\n'))
+  return buildSequenceDiagram(baseId, heading, useCase, participantRows, messageRows, pumlLines.join('\n'))
 }
 
 function parseUseCaseBlockAdoc(heading: string, lines: string[]): UseCase {

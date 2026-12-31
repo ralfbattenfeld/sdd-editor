@@ -13,11 +13,18 @@ export function isDocument(value: unknown): value is DocumentModel {
     && Array.isArray(doc.machine.transitions)
 }
 
-/** v2 documents predate chapter 3 (sequence diagrams) — fill the gap in place. */
+/**
+ * v2 documents predate chapter 3 (sequence diagrams) — fill the gap in place.
+ * v3 documents predate the diagram ↔ use-case link — fill that in too, so
+ * stored documents keep loading while the cross-chapter checks run.
+ */
 function ensureDiagrams(doc: DocumentModel): DocumentModel {
   if (!Array.isArray((doc as { diagrams?: unknown }).diagrams)) {
     doc.diagrams = [] as SequenceDiagram[]
   }
+  doc.diagrams = doc.diagrams.map(diagram =>
+    typeof diagram.useCase === 'string' ? diagram : { ...diagram, useCase: '' },
+  )
   return doc
 }
 

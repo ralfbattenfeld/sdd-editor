@@ -6,7 +6,7 @@ import type {
 } from './types'
 import { isDocument, migrateDocument } from './migrate'
 import { sampleDocument } from './sample'
-import { validateMachine } from './validation'
+import { validateDocument } from './crosscheck'
 import type { ParsedSequenceDiagram } from './seqimport'
 
 const STORAGE_KEY = 'sdd-editor-prototype:v1'
@@ -154,7 +154,7 @@ const initialDoc = loadInitialDoc()
 export const useSdd = create<SddStore>()((set, get) => {
   /** Replace the document, re-run verification and persist. */
   const commit = (doc: DocumentModel) => {
-    set({ doc, issues: validateMachine(doc.machine) })
+    set({ doc, issues: validateDocument(doc) })
     persist(doc)
   }
   /** Convenience: apply a function to the current state machine. */
@@ -175,7 +175,7 @@ export const useSdd = create<SddStore>()((set, get) => {
     sideTab: 'inspector',
     selectedStateId: null,
     selectedTransitionId: null,
-    issues: validateMachine(initialDoc.machine),
+    issues: validateDocument(initialDoc),
     focus: null,
     exportOpen: false,
     sim: IDLE_SIM,
@@ -221,6 +221,7 @@ export const useSdd = create<SddStore>()((set, get) => {
       const diagram: SequenceDiagram = {
         id: uid('seq'),
         title: `Sequence diagram ${diagrams.length + 1}`,
+        useCase: '',
         participants: [],
         messages: [],
       }
@@ -311,6 +312,7 @@ export const useSdd = create<SddStore>()((set, get) => {
         return {
           id,
           title: d.title || `Sequence diagram ${diagrams.length + i + 1}`,
+          useCase: '',
           participants,
           messages,
         }

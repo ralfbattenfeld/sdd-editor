@@ -97,9 +97,11 @@ npm test
   (`# | Source | Trigger | Guard | Action | Target | Use case | Test ref`) —
   fully editable, two-way bound to the canvas — plus a **completeness matrix**
   (state × trigger) that highlights cells without a defined reaction.
-- **Verification tab**: live checks on every edit; click an issue to jump to and
-  center the offending state/edge on the canvas. Issues also color the canvas
-  elements (red = error, amber = warning).
+- **Verification tab**: live checks on the *state machine* on every edit; click
+  an issue to jump to and center the offending state/edge on the canvas. Issues
+  also color the canvas elements (red = error, amber = warning). The
+  cross-chapter checks of the whole document live in the **document check**
+  (top bar) — see below.
 - **Simulate tab**: walk the machine event by event. The current state glows
   green on the canvas, edges that cannot fire from it are dimmed, and every
   trigger is offered — those *without* a transition from the current state are
@@ -130,6 +132,33 @@ npm test
 | Non-final state that can never reach a final state | warning |
 | Transitions without complete use case / test reference | info |
 
+**Document check — cross-chapter consistency**
+
+The state machine is verified *within itself*; the **document check** verifies
+*between* the chapters, so the definitions stay consistent with each other.
+Every issue carries the chapter to fix; click the summary in the top bar to
+open it, then *Show* (canvas) or *Go to …* (chapter). Issues are also flagged
+inline: the offending UC ref / rule ref / diagram turns red in its chapter.
+
+| Check | Severity |
+|---|---|
+| Use case without a reference / title | error / warning |
+| Duplicate use case or rule reference | error |
+| Use case exercises a rule that does not exist (chapter 5) | error |
+| Business rule (BR-) exercised by no use case | warning |
+| Non-functional rule not linked from any use case | info |
+| Transition's *Use case* column names a use case that does not exist | error |
+| Sequence diagram's use-case link names a use case that does not exist | error |
+| Sequence diagram without participants / dangling messages | warning / error |
+| Diagram missing the linked use case's primary actor among its lifelines | info |
+| Use case triggers no transition (coverage note) | info |
+| Use case not illustrated by any sequence diagram (coverage note) | info |
+
+Each sequence diagram carries a **use-case link** (chapter 3 card header,
+suggested from the chapter-2 refs) — the traceability anchor of the diagram
+checks; it round-trips through the Markdown/AsciiDoc exports
+(`**Use case:** UC-01` / `*Use case:* UC-01`).
+
 **Export / Save / Load — Markdown & AsciiDoc**
 
 - **Markdown** and **AsciiDoc** tabs in the *Export…* dialog produce the
@@ -139,7 +168,8 @@ npm test
      use cases), then each UC's field table, goal, preconditions, main-flow
      step table, postcondition, extensions table and rules exercised (the
      my-sdd use-case template),
-  3. Sequence Diagrams — per diagram: a **PlantUML block** plus the
+  3. Sequence Diagrams — per diagram: the **use-case link** (the traceability
+      anchor of the diagram checks), a **PlantUML block** plus the
      **participants table** (`Name | Kind`) and **messages table**
      (`# | From | To | Type | Message`); the tables are authoritative on
      import, the PlantUML block renders and serves as a fallback for
@@ -187,7 +217,9 @@ src/
 ├── sample.ts         # seeded order-lifecycle example (from my-sdd/examples)
 ├── store.ts          # zustand store — the document model is the single source of truth
 ├── migrate.ts        # v1 (free-HTML chapters) → structured model; v2 → v3 (diagrams) migration
-├── validation.ts     # verification rules (pure functions over the model)
+├── validation.ts     # state machine verification rules (pure functions over the model)
+├── crosscheck.ts     # cross-chapter consistency checks (UC ↔ rules ↔ transitions ↔ diagrams)
+├── DocumentCheckModal.tsx # the document check — all issues grouped by chapter
 ├── simulation.ts     # simulation helpers (pure functions over the model)
 ├── layout.ts         # auto-layout: states left-to-right by depth
 ├── richtext.ts       # HTML ↔ Markdown / AsciiDoc converters (chapter 1)
@@ -221,8 +253,10 @@ Key decisions:
   editing a table row moves the edge on the canvas immediately.
 - **Model owns positions.** Dragging a node persists its position into the
   model (on drag end), so exports and reloads are stable.
-- **Verification is a pure function** (`validateMachine`) — trivially unit
-  testable and portable to a backend later.
+- **Verification is a pure function** (`validateMachine` + `validateCrossReferences`,
+  combined by `validateDocument`) — trivially unit testable and portable to a
+  backend later. Every issue carries its chapter, so the UI can group, navigate
+  and highlight without re-deriving anything.
 - **No backend yet.** localStorage persistence is enough to evaluate the UX.
 
 ## Next steps (toward a real tool)
@@ -239,10 +273,8 @@ Key decisions:
    Contract, Request…), each with its own chapter section.
 6. **Doc export**: render the whole SDD (chapters + diagram) to docx/PDF/HTML,
    e.g. via the Kroki server or a headless renderer.
-7. **Cross-reference checks**: warn when a use case references an unknown BR,
-   a transition references an unknown UC, or a rule is never exercised.
-8. **Per-step transition links**: tag individual main-flow steps with T-NN
+7. **Per-step transition links**: tag individual main-flow steps with T-NN
    references so a use case maps to the machine step by step.
-9. **Sequence-diagram fragments**: `alt` / `opt` / `loop` / `par` groups and
+8. **Sequence-diagram fragments**: `alt` / `opt` / `loop` / `par` groups and
    activation bars — the current model is a flat message list; fragments would
    need a nesting structure (and the export/import tables a group column).

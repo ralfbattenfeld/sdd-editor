@@ -24,12 +24,20 @@ const MESSAGE_KIND_OPTIONS: { value: SeqMessageKind; label: string; arrow: strin
  */
 export function SequencesChapter() {
   const diagrams = useSdd(s => s.doc.diagrams)
+  const useCases = useSdd(s => s.doc.useCases)
   const addDiagram = useSdd(s => s.addDiagram)
   const [view, setView] = useState<'edit' | 'rendered'>('edit')
   const [importOpen, setImportOpen] = useState(false)
 
   return (
     <div className="chapter-page">
+      {/* UC refs offered by the per-card "use case" link fields */}
+      <datalist id="seq-uc-refs">
+        {useCases.map(uc => (
+          <option key={uc.id} value={uc.ref}>{uc.title}</option>
+        ))}
+      </datalist>
+
       <div className="chapter-view-bar">
         <div className="chapter-view-toggle" role="tablist" aria-label="Sequence diagram view">
           <button role="tab" aria-selected={view === 'edit'} className={view === 'edit' ? 'active' : ''} onClick={() => setView('edit')}>
@@ -91,6 +99,12 @@ function DiagramCard({ diagram, index, total }: { diagram: SequenceDiagram; inde
   const updateMessage = useSdd(s => s.updateMessage)
   const removeMessage = useSdd(s => s.removeMessage)
   const moveMessage = useSdd(s => s.moveMessage)
+  const issues = useSdd(s => s.issues)
+
+  // Cross-chapter verification results about *this* diagram (errors/warnings
+  // only — info notes live in the document check, top bar).
+  const diagramIssues = issues.filter(i => i.severity !== 'info' && i.chapter === 'sequences' && i.targetIds?.includes(diagram.id))
+  const diagramIssue = diagramIssues[0]
 
   const set = (patch: Partial<Omit<SequenceDiagram, 'id'>>) => updateDiagram(diagram.id, patch)
 
@@ -115,6 +129,15 @@ function DiagramCard({ diagram, index, total }: { diagram: SequenceDiagram; inde
           aria-label="Sequence diagram title"
           placeholder="e.g. Place order — main flow"
         />
+        <input
+          className={`seq-uc${diagramIssue ? ' has-issue' : ''}`}
+          list="seq-uc-refs"
+          value={diagram.useCase}
+          onChange={e => set({ useCase: e.target.value })}
+          placeholder="Use case, e.g. UC-01"
+          aria-label="Sequence diagram use case"
+          title="The use case (chapter 2) this diagram illustrates — verified against the use case refs"
+        />
         <span className="spacer" />
         <button title="Move up" disabled={index === 0} onClick={() => moveDiagram(diagram.id, -1)}>↑</button>
         <button title="Move down" disabled={index === total - 1} onClick={() => moveDiagram(diagram.id, 1)}>↓</button>
@@ -126,6 +149,13 @@ function DiagramCard({ diagram, index, total }: { diagram: SequenceDiagram; inde
           ✕
         </button>
       </header>
+
+      {diagramIssue && (
+        <div className={`entity-issue${diagramIssue.severity === 'warning' ? ' warn' : ''}`}>
+          {diagramIssue.severity === 'error' ? '⛔' : '⚠'} {diagramIssue.message}
+          {diagramIssues.length > 1 && ` (+${diagramIssues.length - 1} more — see the document check, top bar)`}
+        </div>
+      )}
 
       <div className="uc-field">
         <div className="uc-field-title">Participants (lifelines)</div>

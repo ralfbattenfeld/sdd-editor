@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { useSdd } from './store'
 import type { ChapterId } from './types'
@@ -9,6 +9,7 @@ import { SequencesChapter } from './document/SequencesChapter'
 import { RulesChapter } from './document/RulesChapter'
 import { StateMachineWorkspace } from './statemachine/StateMachineWorkspace'
 import { ExportModal } from './statemachine/ExportModal'
+import { DocumentCheckModal } from './DocumentCheckModal'
 
 const CHAPTERS: { id: ChapterId; title: string }[] = [
   { id: 'intro', title: '1 · Introduction' },
@@ -28,6 +29,7 @@ export default function App() {
   const setExportOpen = useSdd(s => s.setExportOpen)
   const loadDoc = useSdd(s => s.loadDoc)
   const resetSample = useSdd(s => s.resetSample)
+  const [checkOpen, setCheckOpen] = useState(false)
 
   const errorCount = issues.filter(i => i.severity === 'error').length
   const warningCount = issues.filter(i => i.severity === 'warning').length
@@ -63,13 +65,17 @@ export default function App() {
           aria-label="Document title"
         />
         <span className="spacer" />
-        <span className={`issue-summary ${errorCount > 0 ? 'has-errors' : warningCount > 0 ? 'has-warnings' : ''}`}>
+        <button
+          className={`issue-summary ${errorCount > 0 ? 'has-errors' : warningCount > 0 ? 'has-warnings' : ''}`}
+          onClick={() => setCheckOpen(true)}
+          title="Open the document check — state machine and cross-chapter consistency"
+        >
           {errorCount > 0
             ? `${errorCount} error${errorCount > 1 ? 's' : ''}${warningCount > 0 ? `, ${warningCount} warning${warningCount > 1 ? 's' : ''}` : ''}`
             : warningCount > 0
               ? `${warningCount} warning${warningCount > 1 ? 's' : ''}`
-              : '✓ state machine OK'}
-        </span>
+              : '✓ document consistent'}
+        </button>
         <button onClick={() => setExportOpen(true)}>Export…</button>
         <button onClick={() => fileInputRef.current?.click()}>Load…</button>
         <button onClick={() => { if (window.confirm('Replace the current document with the sample order-lifecycle spec?')) resetSample() }}>
@@ -114,6 +120,7 @@ export default function App() {
       </div>
 
       <ExportModal />
+      <DocumentCheckModal open={checkOpen} onClose={() => setCheckOpen(false)} />
     </div>
   )
 }

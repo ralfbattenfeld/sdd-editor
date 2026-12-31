@@ -12,6 +12,11 @@ export function RulesChapter() {
   const removeRule = useSdd(s => s.removeRule)
   const moveRule = useSdd(s => s.moveRule)
   const useCases = useSdd(s => s.doc.useCases)
+  const issues = useSdd(s => s.issues)
+
+  // Cross-chapter verification results about chapter 5 (errors/warnings only —
+  // info notes live in the document check, top bar).
+  const ruleIssues = issues.filter(i => i.severity !== 'info' && i.chapter === 'rules')
 
   // Which use cases exercise each rule — derived from chapter 2.
   const exercisedBy = (ref: string): string[] =>
@@ -24,6 +29,12 @@ export function RulesChapter() {
       <div className="chapter-hint-line">
         ✎ Structured rules — one row per rule; everything auto-saves
       </div>
+
+      {ruleIssues.map(issue => (
+        <div key={issue.id} className={`entity-issue${issue.severity === 'warning' ? ' warn' : ''}`}>
+          {issue.severity === 'error' ? '⛔' : '⚠'} {issue.message}
+        </div>
+      ))}
 
       <table className="rules-table">
         <thead>

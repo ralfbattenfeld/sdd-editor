@@ -136,6 +136,21 @@ describe('migrateDocument', () => {
     expect(migrateDocument(doc)).toEqual({ ...doc, diagrams: [] })
   })
 
+  it('fills in the diagram use-case link on documents stored before it (v3 → v3.1)', () => {
+    const doc = {
+      title: 'T',
+      intro: '<p>i</p>',
+      useCases: [],
+      rules: [],
+      diagrams: [
+        { id: 'seq-01', title: 'D', participants: [], messages: [] }, // no useCase field
+      ],
+      machine: { name: 'M', states: [], transitions: [] },
+    }
+    const migrated = migrateDocument(doc)
+    expect(migrated?.diagrams[0].useCase).toBe('')
+  })
+
   it('parses v1 free-HTML chapters into structured use cases and rules', () => {
     const v1 = {
       title: 'Functional Specification: Order Lifecycle',

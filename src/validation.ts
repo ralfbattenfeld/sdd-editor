@@ -25,7 +25,7 @@ export function validateMachine(m: StateMachine): Issue[] {
     message: string,
     stateIds: string[] = [],
     transitionIds: string[] = [],
-  ) => issues.push({ id: `${code}-${n++}`, severity, code, message, stateIds, transitionIds })
+  ) => issues.push({ id: `${code}-${n++}`, severity, code, message, chapter: 'statemachine', stateIds, transitionIds })
 
   if (states.length === 0) {
     push('error', 'no-states', 'The state machine has no states yet — add your first state.')

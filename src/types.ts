@@ -140,6 +140,12 @@ export interface SeqMessage {
 export interface SequenceDiagram {
   id: string
   title: string
+  /**
+   * Traceability link to chapter 2: the ref of the use case this diagram
+   * illustrates (e.g. `UC-01`), empty when not linked yet. Verified by the
+   * cross-chapter checks and round-tripped through MD/ADOC exports.
+   */
+  useCase: string
   participants: SeqParticipant[]
   messages: SeqMessage[]
 }
@@ -165,8 +171,15 @@ export interface Issue {
   severity: IssueSeverity
   code: string
   message: string
+  /** The chapter the issue belongs to — where the user should look / fix it. */
+  chapter: ChapterId
   stateIds: string[]
   transitionIds: string[]
+  /**
+   * Ids of the non-canvas entities an issue is about (use case, rule,
+   * sequence diagram) — for inline highlighting in the chapter views.
+   */
+  targetIds?: string[]
 }
 
 /** Worst severity attached to a state or transition, for canvas highlighting. */

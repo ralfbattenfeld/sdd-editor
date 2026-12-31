@@ -66,11 +66,21 @@ function UseCaseCard({ useCase, index, total }: { useCase: UseCase; index: numbe
   const removeUseCase = useSdd(s => s.removeUseCase)
   const moveUseCase = useSdd(s => s.moveUseCase)
   const transitions = useSdd(s => s.doc.machine.transitions)
+  const rules = useSdd(s => s.doc.rules)
+  const issues = useSdd(s => s.issues)
 
   const set = (patch: Partial<UseCase>) => updateUseCase(useCase.id, patch)
 
   // Derived from chapter 4: transitions whose Use case column names this UC.
   const linkedTransitions = transitions.filter(t => t.useCase.trim().toUpperCase() === useCase.ref.trim().toUpperCase())
+
+  // Cross-chapter verification results about *this* use case (errors/warnings
+  // only — info notes live in the document check, top bar).
+  const ucIssues = issues.filter(i => i.severity !== 'info' && i.chapter === 'usecases' && i.targetIds?.includes(useCase.id))
+  const ucIssue = ucIssues[0]
+  // Rule refs that name a rule that does not exist in chapter 5.
+  const knownRuleRefs = new Set(rules.map(r => r.ref.trim()))
+  const isDanglingRuleRef = (ref: string): boolean => ref.trim() !== '' && !knownRuleRefs.has(ref.trim())
 
   return (
     <section className="usecase-card">
@@ -100,6 +110,13 @@ function UseCaseCard({ useCase, index, total }: { useCase: UseCase; index: numbe
           ✕
         </button>
       </header>
+
+      {ucIssue && (
+        <div className={`entity-issue${ucIssue.severity === 'warning' ? ' warn' : ''}`}>
+          {ucIssue.severity === 'error' ? '⛔' : '⚠'} {ucIssue.message}
+          {ucIssues.length > 1 && ` (+${ucIssues.length - 1} more — see the document check, top bar)`}
+        </div>
+      )}
 
       <div className="uc-grid">
         <label>Primary actor
@@ -186,10 +203,11 @@ function UseCaseCard({ useCase, index, total }: { useCase: UseCase; index: numbe
         {useCase.ruleRefs.map((ref, i) => (
           <div className="uc-row" key={i}>
             <input
-              className="uc-ref-input"
+              className={`uc-ref-input${isDanglingRuleRef(ref) ? ' has-issue' : ''}`}
               value={ref}
               onChange={e => set({ ruleRefs: useCase.ruleRefs.map((r, j) => (j === i ? e.target.value : r)) })}
               placeholder="BR-NN"
+              title={isDanglingRuleRef(ref) ? `No functional rule "${ref.trim()}" exists (chapter 5)` : undefined}
             />
             <button title="Remove" onClick={() => set({ ruleRefs: useCase.ruleRefs.filter((_, j) => j !== i) })}>✕</button>
           </div>

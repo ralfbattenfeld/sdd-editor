@@ -96,6 +96,7 @@ trigger each event.</p>
       {
         id: 'seq-01',
         title: 'Place order — main flow',
+        useCase: 'UC-01',
         participants: [
           { id: 'seq-01-p1', name: 'Customer', kind: 'actor' },
           { id: 'seq-01-p2', name: 'Webshop', kind: 'boundary' },
@@ -114,6 +115,7 @@ trigger each event.</p>
       {
         id: 'seq-02',
         title: 'Cancel order — after payment rejected (BR-02)',
+        useCase: 'UC-02',
         participants: [
           { id: 'seq-02-p1', name: 'Customer', kind: 'actor' },
           { id: 'seq-02-p2', name: 'Webshop', kind: 'boundary' },
