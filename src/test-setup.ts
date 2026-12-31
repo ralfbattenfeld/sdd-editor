@@ -44,3 +44,13 @@ if (!('getBoundingClientRect' in rangeProto)) {
     return fakeRect
   }
 }
+
+// React Flow measures viewport and nodes with ResizeObserver — jsdom has no
+// such API, and the coupling-map smoke test mounts a real ReactFlow graph.
+if (!('ResizeObserver' in globalThis)) {
+  globalThis.ResizeObserver = class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  } as unknown as typeof ResizeObserver
+}

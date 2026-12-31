@@ -29,4 +29,22 @@ describe('App smoke', () => {
     expect(dialog!.textContent).toContain('Functional Rules')
     expect(dialog!.textContent).toContain('is not illustrated by any sequence diagram')
   })
+
+  it('opens the coupling map from the top bar', () => {
+    localStorage.clear()
+    const { container } = render(<App />)
+    const button = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('Coupling map'))
+    expect(button).toBeDefined()
+    fireEvent.click(button!)
+    const overlay = container.querySelector('[role="dialog"][aria-label="Coupling map"]')
+    expect(overlay).not.toBeNull()
+    // The graph carries the sample's entities. (React Flow does not render
+    // edges under jsdom's zero dimensions — wire construction is covered by
+    // coupling.test.ts.)
+    expect(overlay!.querySelectorAll('.react-flow__node').length).toBeGreaterThan(10)
+    expect(overlay!.textContent).toContain('valid reference')
+    // Closing works (Escape or the button).
+    fireEvent.click(overlay!.querySelector('button[aria-label="Close coupling map"]')!)
+    expect(container.querySelector('[role="dialog"][aria-label="Coupling map"]')).toBeNull()
+  })
 })

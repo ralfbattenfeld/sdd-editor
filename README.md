@@ -159,6 +159,25 @@ suggested from the chapter-2 refs) — the traceability anchor of the diagram
 checks; it round-trips through the Markdown/AsciiDoc exports
 (`**Use case:** UC-01` / `*Use case:* UC-01`).
 
+**Coupling map — the whole document as one graph**
+
+The **🗺 Coupling map** button (top bar) opens a full-screen graph of every
+entity that carries a cross-chapter reference — functional rules, use cases,
+sequence diagrams and the state machine's transitions — wired by the reference
+columns between them, laid out in chapter columns (rules | use cases |
+diagrams, transitions grouped in a band under the use cases they trigger):
+
+- **green wire** = the reference resolves; **red dashed wire** = dangling —
+  it ends in a red stub marking the missing entity where it ought to be
+  (deduplicated, so two UCs referencing `BR-99` share one stub);
+- **node colors** mirror the verification: green = consistent, amber =
+  warning, red = error, blue chips = info notes (`no diagram`, `not
+  exercised`, …); machine errors on a transition color the transition node;
+- **click a node** to jump to the chapter where it is edited (transitions also
+  select on the machine canvas); click a stub to open the document check;
+- deterministic layout (a pure function over the model — `buildCouplingGraph`),
+  so the map is stable across edits; Escape or ✕ closes it.
+
 **Export / Save / Load — Markdown & AsciiDoc**
 
 - **Markdown** and **AsciiDoc** tabs in the *Export…* dialog produce the
@@ -220,6 +239,8 @@ src/
 ├── validation.ts     # state machine verification rules (pure functions over the model)
 ├── crosscheck.ts     # cross-chapter consistency checks (UC ↔ rules ↔ transitions ↔ diagrams)
 ├── DocumentCheckModal.tsx # the document check — all issues grouped by chapter
+├── coupling.ts       # coupling-map graph builder (pure: entities, wires, deterministic layout)
+├── CouplingMap.tsx   # full-screen React Flow view of the coupling graph
 ├── simulation.ts     # simulation helpers (pure functions over the model)
 ├── layout.ts         # auto-layout: states left-to-right by depth
 ├── richtext.ts       # HTML ↔ Markdown / AsciiDoc converters (chapter 1)

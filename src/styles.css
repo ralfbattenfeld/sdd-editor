@@ -420,6 +420,53 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
 .check-group .issue { align-items: center; }
 .check-go { margin-left: auto; flex-shrink: 0; white-space: nowrap; }
 
+/* ---------- coupling map (full-screen overlay) ---------- */
+.cpl-overlay {
+  position: fixed; inset: 0; z-index: 60; background: #f8fafc;
+  display: flex; flex-direction: column;
+}
+.cpl-head {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 10px 16px; background: #fff; border-bottom: 1px solid #e2e8f0;
+}
+.cpl-head h2 { margin: 0; font-size: 15px; white-space: nowrap; }
+.cpl-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: #475569; }
+.cpl-legend .swatch {
+  display: inline-block; width: 22px; height: 0; margin-right: 5px; vertical-align: middle;
+  border-top: 2.5px solid #16a34a;
+}
+.cpl-legend .swatch.dangling { border-top-style: dashed; border-top-color: #e5484d; }
+.cpl-legend .dot {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  margin-right: 5px; vertical-align: middle;
+}
+.cpl-canvas { flex: 1; min-height: 0; }
+.cpl-node {
+  width: 240px; background: #fff; cursor: pointer;
+  border: 2px solid #16a34a; border-radius: 10px; padding: 8px 10px;
+  font-size: 12px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+.cpl-node.selected { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.cpl-node.sev-warning { border-color: #f59e0b; }
+.cpl-node.sev-error { border-color: #e5484d; }
+.cpl-node.missing { border-style: dashed; border-color: #e5484d; background: #fef2f2; }
+.cpl-node .cpl-label { font-weight: 700; font-size: 12.5px; color: #0f172a; }
+.cpl-node .cpl-title {
+  color: #334155; margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cpl-node .cpl-sub { color: #64748b; font-size: 11px; margin-top: 2px; }
+.cpl-node .cpl-notes { margin-top: 4px; }
+.cpl-chip {
+  display: inline-block; background: #eff6ff; color: #1d4ed8;
+  border: 1px solid #bfdbfe; border-radius: 999px; padding: 0 7px;
+  font-size: 10px; margin: 2px 3px 0 0; white-space: nowrap;
+}
+.cpl-header-node {
+  font-weight: 700; font-size: 13px; color: #334155; white-space: nowrap;
+  background: #e2e8f0; border-radius: 8px; padding: 6px 12px;
+}
+
 /* ---------- chapter 5: functional rules ---------- */
 .rules-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
 .rules-table th {

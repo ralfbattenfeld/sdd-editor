@@ -10,6 +10,7 @@ import { RulesChapter } from './document/RulesChapter'
 import { StateMachineWorkspace } from './statemachine/StateMachineWorkspace'
 import { ExportModal } from './statemachine/ExportModal'
 import { DocumentCheckModal } from './DocumentCheckModal'
+import { CouplingMap } from './CouplingMap'
 
 const CHAPTERS: { id: ChapterId; title: string }[] = [
   { id: 'intro', title: '1 · Introduction' },
@@ -30,6 +31,7 @@ export default function App() {
   const loadDoc = useSdd(s => s.loadDoc)
   const resetSample = useSdd(s => s.resetSample)
   const [checkOpen, setCheckOpen] = useState(false)
+  const [mapOpen, setMapOpen] = useState(false)
 
   const errorCount = issues.filter(i => i.severity === 'error').length
   const warningCount = issues.filter(i => i.severity === 'warning').length
@@ -76,6 +78,9 @@ export default function App() {
               ? `${warningCount} warning${warningCount > 1 ? 's' : ''}`
               : '✓ document consistent'}
         </button>
+        <button onClick={() => setMapOpen(true)} title="Visualize the coupling between chapters — use cases, sequence diagrams, transitions and rules">
+          🗺 Coupling map
+        </button>
         <button onClick={() => setExportOpen(true)}>Export…</button>
         <button onClick={() => fileInputRef.current?.click()}>Load…</button>
         <button onClick={() => { if (window.confirm('Replace the current document with the sample order-lifecycle spec?')) resetSample() }}>
@@ -121,6 +126,12 @@ export default function App() {
 
       <ExportModal />
       <DocumentCheckModal open={checkOpen} onClose={() => setCheckOpen(false)} />
+      {mapOpen && (
+        <CouplingMap
+          onClose={() => setMapOpen(false)}
+          onOpenCheck={() => { setMapOpen(false); setCheckOpen(true) }}
+        />
+      )}
     </div>
   )
 }
