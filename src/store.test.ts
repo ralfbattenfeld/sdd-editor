@@ -63,6 +63,43 @@ describe('document store', () => {
     expect(useSdd.getState().doc.diagrams.length).toBe(before)
   })
 
+  it('imports parsed sequence diagrams with fresh ids and resolved names', () => {
+    const before = useSdd.getState().doc.diagrams.length
+    useSdd.getState().importSequences([
+      {
+        title: 'Imported flow',
+        participants: [{ name: 'Ann', kind: 'actor' }, { name: 'Svc', kind: 'participant' }],
+        messages: [
+          { from: 'Ann', to: 'Svc', kind: 'sync', label: 'ping' },
+          { from: 'Svc', to: 'Svc', kind: 'self', label: 'think' },
+        ],
+      },
+      {
+        // no title — the store falls back to a generated one
+        title: '',
+        participants: [{ name: 'X', kind: 'participant' }],
+        messages: [],
+      },
+    ])
+    const diagrams = useSdd.getState().doc.diagrams
+    expect(diagrams).toHaveLength(before + 2)
+
+    const first = diagrams.at(-2)!
+    expect(first.title).toBe('Imported flow')
+    expect(first.participants.map(p => [p.name, p.kind])).toEqual([['Ann', 'actor'], ['Svc', 'participant']])
+    expect(first.messages[0].from).toBe(first.participants[0].id)
+    expect(first.messages[0].to).toBe(first.participants[1].id)
+    // a self call always targets its own lifeline
+    expect(first.messages[1].from).toBe(first.participants[1].id)
+    expect(first.messages[1].to).toBe(first.participants[1].id)
+
+    expect(diagrams.at(-1)!.title).toMatch(/^Sequence diagram \d+$/)
+
+    // every stamped id is unique across the whole document
+    const ids = diagrams.flatMap(d => [d.id, ...d.participants.map(p => p.id), ...d.messages.map(m => m.id)])
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
   it('adds and removes functional rules', () => {
     const before = useSdd.getState().doc.rules.length
     useSdd.getState().addRule()

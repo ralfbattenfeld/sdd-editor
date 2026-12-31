@@ -98,4 +98,42 @@ describe('SequencesChapter', () => {
     expect(message.from).toBe(participantId)
     expect(message.kind).toBe('sync')
   })
+
+  it('imports a pasted PlantUML block through the dialog', () => {
+    const container = openChapter()
+    const before = useSdd.getState().doc.diagrams.length
+
+    const importButton = Array.from(container.querySelectorAll('button'))
+      .find(b => b.textContent?.includes('Import PlantUML'))
+    expect(importButton, 'import button in the chapter view bar').toBeDefined()
+    fireEvent.click(importButton as HTMLButtonElement)
+
+    // the dialog previews the parse live — paste a small hand-written diagram
+    const textarea = container.querySelector('textarea[aria-label="PlantUML source"]') as HTMLTextAreaElement
+    expect(textarea, 'import dialog is open').toBeTruthy()
+    fireEvent.change(textarea, {
+      target: { value: '@startuml\nactor "Ann" as A\nparticipant "Svc" as S\nA -> S : ping\nS --> A : pong\nA -> A : think\n@enduml' },
+    })
+
+    const confirm = Array.from(container.querySelectorAll('button'))
+      .find(b => b.textContent?.startsWith('Import 1 diagram')) as HTMLButtonElement
+    expect(confirm, 'confirm button offers the parsed diagram').toBeDefined()
+    expect(confirm.disabled).toBe(false)
+    fireEvent.click(confirm)
+
+    // the diagram landed in the document — names resolved to fresh ids
+    const diagrams = useSdd.getState().doc.diagrams
+    expect(diagrams).toHaveLength(before + 1)
+    const imported = diagrams.at(-1)!
+    expect(imported.participants.map(p => [p.name, p.kind])).toEqual([['Ann', 'actor'], ['Svc', 'participant']])
+    expect(imported.messages.map(m => m.kind)).toEqual(['sync', 'return', 'self'])
+    expect(imported.messages[0].from).toBe(imported.participants[0].id)
+    expect(imported.messages[1].to).toBe(imported.participants[0].id)
+
+    // the dialog closed and the new card is on the page (generated source included)
+    expect(container.querySelector('.modal-backdrop')).toBeNull()
+    expect(container.textContent).toContain('P1 -> P1 : think')
+    const inputs = Array.from(container.querySelectorAll('input'))
+    expect(inputs.some(i => i.value === 'ping')).toBe(true)
+  })
 })

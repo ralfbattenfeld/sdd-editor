@@ -4,6 +4,7 @@ import type {
   SeqParticipantKind, SequenceDiagram, SmState, SmTransition, StateMachine, UseCase,
 } from './types'
 import { toPlantUml, toSequencePlantUml, toUseCasePlantUml } from './exporters'
+import { parseSequencePlantUml } from './seqimport'
 import { autoLayoutPositions } from './layout'
 import { asciiDocToHtml, htmlToAsciiDoc, htmlToMarkdown, markdownToHtml } from './richtext'
 import { isDocument, migrateDocument } from './migrate'
@@ -290,52 +291,20 @@ function normalizeMessageKind(raw: string | undefined): SeqMessageKind {
 
 /**
  * Fallback parse of a hand-written sequence PlantUML block (used only when a
- * diagram carries no participants/messages tables): participant declarations
- * `actor "Name" as A` and arrows `A -> B : label` in all four arrow flavours.
+ * diagram carries no participants/messages tables). Delegates to the shared
+ * parser of seqimport.ts — the very one the "Import PlantUML…" dialog of
+ * chapter 3 uses — so hand-written files profit from everything it accepts:
+ * all eight participant kinds, implicit participants, every arrow flavour,
+ * quoted names and `as` aliases.
  */
 function parseSequencePuml(puml: string): {
   participants: { name: string; kind: SeqParticipantKind }[]
   messages: { from: string; to: string; kind: SeqMessageKind; label: string }[]
 } {
-  const participants: { name: string; kind: SeqParticipantKind }[] = []
-  const messages: { from: string; to: string; kind: SeqMessageKind; label: string }[] = []
-  const aliasToIndex = new Map<string, number>()
-  const keywords = SEQ_PARTICIPANT_KINDS.join('|')
-
-  for (const raw of puml.split('\n')) {
-    const line = raw.trim()
-    if (!line || line.startsWith('@') || line.startsWith('title') || line.startsWith('skinparam')) continue
-
-    const quoted = line.match(new RegExp(`^(${keywords})\\s+"(.+?)"\\s+as\\s+(\\S+)`, 'i'))
-    const bare = quoted ? null : line.match(new RegExp(`^(${keywords})\\s+([A-Za-z0-9_]+)\\s+as\\s+(\\S+)`, 'i'))
-    const decl = quoted ?? bare
-    if (decl) {
-      aliasToIndex.set(decl[3], participants.length)
-      participants.push({ name: decl[2], kind: normalizeParticipantKind(decl[1]) })
-      continue
-    }
-
-    // longest arrow tokens first so `-->` never degrades to `->`
-    const arrow = line.match(/^([^\s]+?)\s*(->>|->x|--x|-->|->)\s*([^\s]+?)(?:\s*:\s*(.*))?$/)
-    if (arrow) {
-      const fromIndex = aliasToIndex.get(arrow[1])
-      const toIndex = aliasToIndex.get(arrow[3])
-      if (fromIndex === undefined || toIndex === undefined) continue
-      const token = arrow[2]
-      const kind: SeqMessageKind =
-        token === '->>' ? 'async'
-          : token === '->x' || token === '--x' ? 'lost'
-            : token === '-->' ? 'return'
-              : fromIndex === toIndex ? 'self' : 'sync'
-      messages.push({
-        from: participants[fromIndex].name,
-        to: participants[toIndex].name,
-        kind,
-        label: (arrow[4] ?? '').trim(),
-      })
-    }
-  }
-  return { participants, messages }
+  const parsed = parseSequencePlantUml(puml).diagrams[0]
+  return parsed
+    ? { participants: parsed.participants, messages: parsed.messages }
+    : { participants: [], messages: [] }
 }
 
 /**

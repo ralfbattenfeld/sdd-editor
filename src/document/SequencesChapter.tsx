@@ -4,6 +4,7 @@ import { toSequencePlantUml } from '../exporters'
 import { PlantUmlView } from '../PlantUmlView'
 import { SEQ_PARTICIPANT_KINDS } from '../types'
 import type { SeqMessageKind, SeqParticipantKind, SequenceDiagram } from '../types'
+import { SequenceImportDialog } from './SequenceImportDialog'
 
 /** Message kinds offered in the editor, with the PlantUML arrow they produce. */
 const MESSAGE_KIND_OPTIONS: { value: SeqMessageKind; label: string; arrow: string }[] = [
@@ -25,6 +26,7 @@ export function SequencesChapter() {
   const diagrams = useSdd(s => s.doc.diagrams)
   const addDiagram = useSdd(s => s.addDiagram)
   const [view, setView] = useState<'edit' | 'rendered'>('edit')
+  const [importOpen, setImportOpen] = useState(false)
 
   return (
     <div className="chapter-page">
@@ -37,6 +39,9 @@ export function SequencesChapter() {
             Rendered
           </button>
         </div>
+        <button onClick={() => setImportOpen(true)} title="Paste PlantUML or choose a .puml file — every @startuml block becomes a new diagram">
+          ⭳ Import PlantUML…
+        </button>
         <span className="hint">
           {view === 'edit'
             ? '✎ Participants and messages are the source of truth — the PlantUML snippet is generated from them, everything auto-saves'
@@ -68,6 +73,8 @@ export function SequencesChapter() {
           <button className="primary add-block" onClick={addDiagram}>+ Add sequence diagram</button>
         </div>
       )}
+
+      {importOpen && <SequenceImportDialog onClose={() => setImportOpen(false)} />}
     </div>
   )
 }

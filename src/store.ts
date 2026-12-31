@@ -7,6 +7,7 @@ import type {
 import { isDocument, migrateDocument } from './migrate'
 import { sampleDocument } from './sample'
 import { validateMachine } from './validation'
+import type { ParsedSequenceDiagram } from './seqimport'
 
 const STORAGE_KEY = 'sdd-editor-prototype:v1'
 
@@ -112,6 +113,9 @@ export interface SddStore {
   updateMessage(diagramId: string, messageId: string, patch: Partial<Omit<SeqMessage, 'id'>>): void
   removeMessage(diagramId: string, messageId: string): void
   moveMessage(diagramId: string, messageId: string, delta: number): void
+
+  /** "Import PlantUML…" — append parsed diagrams (names), stamping fresh ids. */
+  importSequences(diagrams: ParsedSequenceDiagram[]): void
 
   addRule(): void
   updateRule(id: string, patch: Partial<Omit<FunctionalRule, 'id'>>): void
@@ -288,6 +292,31 @@ export const useSdd = create<SddStore>()((set, get) => {
         ...d,
         messages: moveItem(d.messages, messageId, delta),
       })),
+
+    // "Import PlantUML…" — the parser delivers names, the model stores ids:
+    // stamp fresh ids and resolve every From/To against the diagram's own
+    // participants (case-insensitive, like the Markdown/AsciiDoc importer).
+    importSequences: parsed => {
+      const diagrams = get().doc.diagrams
+      const added = parsed.map((d, i) => {
+        const id = uid('seq')
+        const participants: SeqParticipant[] = d.participants.map(p => ({ id: uid('part'), name: p.name, kind: p.kind }))
+        const idByName = new Map<string, string>()
+        for (const p of participants) idByName.set(p.name.trim().toLowerCase(), p.id)
+        const messages: SeqMessage[] = d.messages.map(m => {
+          const from = idByName.get(m.from.trim().toLowerCase()) ?? participants[0]?.id ?? ''
+          const to = m.kind === 'self' ? from : (idByName.get(m.to.trim().toLowerCase()) ?? from)
+          return { id: uid('msg'), from, to, kind: m.kind, label: m.label }
+        })
+        return {
+          id,
+          title: d.title || `Sequence diagram ${diagrams.length + i + 1}`,
+          participants,
+          messages,
+        }
+      })
+      commit({ ...get().doc, diagrams: [...diagrams, ...added] })
+    },
 
     addRule: () => {
       const rules = get().doc.rules

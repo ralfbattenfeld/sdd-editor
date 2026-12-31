@@ -50,6 +50,16 @@ npm test
   view shows every diagram live via Kroki. Removing a participant cleans up its
   messages. Export files carry the tables (authoritative) *and* the PlantUML
   block; hand-written PlantUML-only blocks import via a fallback parser.
+  **⭳ Import PlantUML…** (chapter view bar) turns existing PlantUML into
+  editable diagrams: paste source or choose a `.puml` file, preview every
+  parsed block live (participants, messages, and an honest list of what was
+  skipped), then import. The parser (`src/seqimport.ts`) accepts all eight
+  participant kinds with `"Quoted Name" as Alias` / bare declarations, implicit
+  participants, every arrow flavour verified against a real renderer (`->`,
+  `-->`, `->>`, `->x`, `--x`, `=>`, `==>`, coloured `-[#red]>`, reversed
+  `<-`/`<--`, hidden links, …) and `title` lines; `alt`/`loop` fragments,
+  notes and activation bars are skipped **with a warning**, because the model
+  is a flat message list.
 - **Chapter 4** is the state machine workspace.
 - **Chapter 5 · Functional Rules** — *structured* table (Rule ID | Description
   | Source), BR-/NFR- refs, reorderable; an **Exercised by** column derived
@@ -147,6 +157,11 @@ npm test
   the importers parse exactly what the exporters write, so
   export → load → export is stable (round-trip tested). Node positions are
   re-laid out with *Auto layout* on import (files carry no coordinates).
+- **⭳ Import PlantUML…** (chapter 3 view bar) is the diagram-level counterpart:
+  paste PlantUML or pick a `.puml` file and every `@startuml` block becomes a
+  new editable diagram — with a live preview and warnings for anything the flat
+  model cannot carry (fragments, notes). It shares its parser with the
+  hand-written-file fallback of the Markdown/AsciiDoc importers.
 - Heading levels are shifted so the introduction nests under its chapter
   heading in the rendered document.
 
@@ -177,6 +192,7 @@ src/
 ├── layout.ts         # auto-layout: states left-to-right by depth
 ├── richtext.ts       # HTML ↔ Markdown / AsciiDoc converters (chapter 1)
 ├── serialization.ts  # whole document ↔ Markdown / AsciiDoc + importers (incl. sequence diagrams)
+├── seqimport.ts      # standalone PlantUML sequence parser ("Import PlantUML…" dialog + file fallback)
 ├── exporters.ts      # PlantUML / Mermaid generation (use case, sequence, state machine) + download
 ├── plantuml.ts       # render PlantUML source to SVG via a Kroki server
 ├── PlantUmlView.tsx  # shared live-rendering view (debounced Kroki, error + retry)
@@ -185,6 +201,7 @@ src/
 │   ├── ChapterEditor.tsx       # TipTap rich text (chapter 1)
 │   ├── UseCasesChapter.tsx     # structured use cases + diagram view (chapter 2)
 │   ├── SequencesChapter.tsx    # structured sequence diagrams + rendered view (chapter 3)
+│   ├── SequenceImportDialog.tsx # paste/file PlantUML → live preview → import (chapter 3)
 │   └── RulesChapter.tsx        # structured functional rules (chapter 5)
 └── statemachine/
     ├── StateMachineWorkspace.tsx  # toolbar + canvas + side panel layout
