@@ -1,0 +1,147 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { useSdd } from './store'
+import { migrateDocument } from './migrate'
+
+describe('document store', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    useSdd.getState().resetSample()
+  })
+
+  it('persists intro edits to the document and to localStorage', () => {
+    useSdd.getState().setIntro('<p>hello from the BA</p>')
+
+    expect(useSdd.getState().doc.intro).toBe('<p>hello from the BA</p>')
+    const raw = localStorage.getItem('sdd-editor-prototype:v1')
+    expect(raw).toContain('hello from the BA')
+  })
+
+  it('adds, updates and removes use cases', () => {
+    const before = useSdd.getState().doc.useCases.length
+    useSdd.getState().addUseCase()
+    const added = useSdd.getState().doc.useCases.at(-1)!
+    expect(useSdd.getState().doc.useCases.length).toBe(before + 1)
+    expect(added.ref).toMatch(/^UC-\d+$/)
+
+    useSdd.getState().updateUseCase(added.id, { title: 'Refund order', primaryActor: 'Customer' })
+    expect(useSdd.getState().doc.useCases.at(-1)!.title).toBe('Refund order')
+
+    useSdd.getState().removeUseCase(added.id)
+    expect(useSdd.getState().doc.useCases.length).toBe(before)
+  })
+
+  it('maintains sequence diagrams with participants and messages', () => {
+    const before = useSdd.getState().doc.diagrams.length
+
+    useSdd.getState().addDiagram()
+    const newId = useSdd.getState().doc.diagrams.at(-1)!.id
+    expect(useSdd.getState().doc.diagrams.length).toBe(before + 1)
+
+    useSdd.getState().addParticipant(newId)
+    useSdd.getState().addParticipant(newId)
+    const first = useSdd.getState().doc.diagrams.at(-1)!.participants[0]
+    useSdd.getState().updateParticipant(newId, first.id, { name: 'Customer', kind: 'actor' })
+    expect(useSdd.getState().doc.diagrams.at(-1)!.participants[0].name).toBe('Customer')
+
+    // a new message connects the first two participants by default
+    useSdd.getState().addMessage(newId)
+    const message = useSdd.getState().doc.diagrams.at(-1)!.messages[0]
+    expect(message.from).toBe(first.id)
+    expect(message.kind).toBe('sync')
+    useSdd.getState().updateMessage(newId, message.id, { label: 'Hello', kind: 'async' })
+    expect(useSdd.getState().doc.diagrams.at(-1)!.messages[0].label).toBe('Hello')
+
+    // removing a lifeline removes the messages it participates in
+    useSdd.getState().removeParticipant(newId, first.id)
+    expect(useSdd.getState().doc.diagrams.at(-1)!.participants).toHaveLength(1)
+    expect(useSdd.getState().doc.diagrams.at(-1)!.messages).toHaveLength(0)
+
+    useSdd.getState().moveDiagram(newId, -1)
+    expect(useSdd.getState().doc.diagrams.at(-2)!.id).toBe(newId)
+
+    useSdd.getState().removeDiagram(newId)
+    expect(useSdd.getState().doc.diagrams.length).toBe(before)
+  })
+
+  it('adds and removes functional rules', () => {
+    const before = useSdd.getState().doc.rules.length
+    useSdd.getState().addRule()
+    const added = useSdd.getState().doc.rules.at(-1)!
+    expect(added.ref).toMatch(/^BR-\d+$/)
+
+    useSdd.getState().removeRule(added.id)
+    expect(useSdd.getState().doc.rules.length).toBe(before)
+  })
+
+  it('restores an edited document from localStorage on reload', () => {
+    useSdd.getState().updateUseCase(useSdd.getState().doc.useCases[0].id, { title: 'Edited title' })
+    const raw = localStorage.getItem('sdd-editor-prototype:v1')
+
+    // simulate a page reload: the store re-reads localStorage at import,
+    // so verify the persisted payload itself round-trips through the migration
+    const migrated = migrateDocument(JSON.parse(raw as string))
+    expect(migrated).not.toBeNull()
+    expect(migrated!.useCases[0].title).toBe('Edited title')
+    expect(migrated!.machine.states.length).toBeGreaterThan(0)
+  })
+})
+
+describe('migrateDocument', () => {
+  it('accepts the current shape and fills in missing sequence diagrams (v2 → v3)', () => {
+    const doc = {
+      title: 'T',
+      intro: '<p>i</p>',
+      useCases: [],
+      rules: [],
+      machine: { name: 'M', states: [], transitions: [] },
+    }
+    // v2 documents predate chapter 3 — migration normalizes them to v3
+    expect(migrateDocument(doc)).toEqual({ ...doc, diagrams: [] })
+  })
+
+  it('parses v1 free-HTML chapters into structured use cases and rules', () => {
+    const v1 = {
+      title: 'Functional Specification: Order Lifecycle',
+      chapters: {
+        intro: '<p>overview</p>',
+        usecases: `
+          <h2>Use Cases</h2>
+          <h3>UC-01 · Place order</h3>
+          <p><strong>Actor:</strong> Customer · <strong>Trigger:</strong> customer checks out</p>
+          <p><strong>Main flow:</strong> the customer reviews the cart and checks out</p>
+          <p><strong>Extensions:</strong> 3a. payment declined → cancelled</p>
+        `,
+        rules: `
+          <h2>Functional Rules</h2>
+          <ul>
+            <li><strong>BR-01</strong> — An order is only created if all items are in stock. <em>(Source: stakeholder decision)</em></li>
+          </ul>
+        `,
+      },
+      machine: { name: 'Order lifecycle', states: [{ id: 's1', name: 'Created', initial: true }], transitions: [] },
+    }
+
+    const migrated = migrateDocument(v1)
+    expect(migrated).not.toBeNull()
+    expect(migrated!.intro).toBe('<p>overview</p>')
+
+    expect(migrated!.useCases).toHaveLength(1)
+    const uc = migrated!.useCases[0]
+    expect(uc.ref).toBe('UC-01')
+    expect(uc.title).toBe('Place order')
+    expect(uc.primaryActor).toBe('Customer')
+    expect(uc.trigger).toBe('customer checks out')
+    expect(uc.mainFlow).toHaveLength(1)
+    expect(uc.extensions).toHaveLength(1)
+
+    expect(migrated!.rules).toHaveLength(1)
+    expect(migrated!.rules[0].ref).toBe('BR-01')
+    expect(migrated!.rules[0].description).toBe('An order is only created if all items are in stock.')
+    expect(migrated!.rules[0].source).toBe('stakeholder decision')
+  })
+
+  it('returns null for garbage input', () => {
+    expect(migrateDocument(null)).toBeNull()
+    expect(migrateDocument({ foo: 1 })).toBeNull()
+  })
+})

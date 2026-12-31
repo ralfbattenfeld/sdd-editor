@@ -1,0 +1,119 @@
+import { useRef } from 'react'
+import type { ChangeEvent } from 'react'
+import { useSdd } from './store'
+import type { ChapterId } from './types'
+import { importDocument } from './serialization'
+import { ChapterEditor } from './document/ChapterEditor'
+import { UseCasesChapter } from './document/UseCasesChapter'
+import { SequencesChapter } from './document/SequencesChapter'
+import { RulesChapter } from './document/RulesChapter'
+import { StateMachineWorkspace } from './statemachine/StateMachineWorkspace'
+import { ExportModal } from './statemachine/ExportModal'
+
+const CHAPTERS: { id: ChapterId; title: string }[] = [
+  { id: 'intro', title: '1 · Introduction' },
+  { id: 'usecases', title: '2 · Use Cases' },
+  { id: 'sequences', title: '3 · Sequence Diagrams' },
+  { id: 'statemachine', title: '4 · State Machine' },
+  { id: 'rules', title: '5 · Functional Rules' },
+]
+
+export default function App() {
+  const doc = useSdd(s => s.doc)
+  const chapter = useSdd(s => s.chapter)
+  const issues = useSdd(s => s.issues)
+  const setChapter = useSdd(s => s.setChapter)
+  const setIntro = useSdd(s => s.setIntro)
+  const setTitle = useSdd(s => s.setTitle)
+  const setExportOpen = useSdd(s => s.setExportOpen)
+  const loadDoc = useSdd(s => s.loadDoc)
+  const resetSample = useSdd(s => s.resetSample)
+
+  const errorCount = issues.filter(i => i.severity === 'error').length
+  const warningCount = issues.filter(i => i.severity === 'warning').length
+
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const onFileChosen = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    try {
+      const text = await file.text()
+      // JSON (current export), Markdown or AsciiDoc — all five chapters
+      const parsed = importDocument(text, file.name)
+      if (!parsed) {
+        throw new Error('not an SDD document')
+      }
+      loadDoc(parsed)
+    } catch {
+      window.alert('Could not load the file — expected an SDD document exported from this tool (.json, .md or .adoc).')
+    } finally {
+      event.target.value = ''
+    }
+  }
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <input
+          className="title-input"
+          value={doc.title}
+          onChange={e => setTitle(e.target.value)}
+          placeholder="Document title"
+          aria-label="Document title"
+        />
+        <span className="spacer" />
+        <span className={`issue-summary ${errorCount > 0 ? 'has-errors' : warningCount > 0 ? 'has-warnings' : ''}`}>
+          {errorCount > 0
+            ? `${errorCount} error${errorCount > 1 ? 's' : ''}${warningCount > 0 ? `, ${warningCount} warning${warningCount > 1 ? 's' : ''}` : ''}`
+            : warningCount > 0
+              ? `${warningCount} warning${warningCount > 1 ? 's' : ''}`
+              : '✓ state machine OK'}
+        </span>
+        <button onClick={() => setExportOpen(true)}>Export…</button>
+        <button onClick={() => fileInputRef.current?.click()}>Load…</button>
+        <button onClick={() => { if (window.confirm('Replace the current document with the sample order-lifecycle spec?')) resetSample() }}>
+          Reset sample
+        </button>
+        <input ref={fileInputRef} type="file" accept="application/json,.json,.md,.markdown,.adoc,.txt" hidden onChange={onFileChosen} />
+      </header>
+
+      <div className="body">
+        <nav className="sidebar" aria-label="Chapters">
+          <div className="sidebar-heading">SDD chapters</div>
+          {CHAPTERS.map(c => (
+            <button
+              key={c.id}
+              className={chapter === c.id ? 'active' : ''}
+              onClick={() => setChapter(c.id)}
+            >
+              {c.title}
+            </button>
+          ))}
+          <div className="sidebar-foot">
+            Prototype — the document is persisted in your browser (localStorage). Use <strong>Export… → Document JSON</strong> to keep a copy.
+          </div>
+        </nav>
+
+        <main className="content">
+          {chapter === 'statemachine' && <StateMachineWorkspace />}
+          {chapter === 'intro' && (
+            <div className="chapter-page">
+              <div className="chapter-hint-line">✎ Editable rich text — click into the text and type; changes are saved automatically</div>
+              <ChapterEditor
+                key="intro"
+                html={doc.intro}
+                onChange={html => setIntro(html)}
+              />
+            </div>
+          )}
+          {chapter === 'usecases' && <UseCasesChapter />}
+          {chapter === 'sequences' && <SequencesChapter />}
+          {chapter === 'rules' && <RulesChapter />}
+        </main>
+      </div>
+
+      <ExportModal />
+    </div>
+  )
+}

@@ -1,0 +1,195 @@
+/**
+ * Domain model of the SDD document.
+ *
+ * Conventions follow the `my-sdd` templates:
+ *  - a transition is `trigger [guard] / action` between a source and a target state,
+ *  - every transition can reference the use case that causes it and the test
+ *    case that verifies it (traceability columns of the transition table).
+ */
+
+export type ChapterId = 'intro' | 'usecases' | 'sequences' | 'statemachine' | 'rules'
+
+/** Pseudo source id for entry transitions (`[*] --> state`). */
+export const START_ID = '__start__'
+
+export interface SmState {
+  id: string
+  name: string
+  description: string
+  /** Entry point of the lifecycle — exactly one state should be initial. */
+  initial: boolean
+  /** The process ends here — final states only exit to `[*]`. */
+  final: boolean
+  position: { x: number; y: number }
+}
+
+export interface SmTransition {
+  id: string
+  /** State id, or {@link START_ID} for an entry transition (`[*] --> ...`). */
+  source: string
+  target: string
+  /** The event that fires the transition (required). */
+  trigger: string
+  /** Optional condition — must be true for the transition to fire. */
+  guard: string
+  /** Optional side effect executed when the transition fires. */
+  action: string
+  /** Traceability: the use case that causes this transition (e.g. `UC-01`). */
+  useCase: string
+  /** Traceability: the test case that verifies this transition (e.g. `TC-01`). */
+  testRef: string
+}
+
+export interface StateMachine {
+  /** Entity name, e.g. "Order" — used as the diagram title. */
+  name: string
+  states: SmState[]
+  transitions: SmTransition[]
+}
+
+/** One step of a use case's main flow (my-sdd: Step | Actor | Action | System response). */
+export interface FlowStep {
+  id: string
+  actor: string
+  action: string
+  systemResponse: string
+}
+
+/** One extension of a use case (my-sdd: Step | Condition (guard) | Behavior | Back to step). */
+export interface FlowExtension {
+  id: string
+  /** e.g. "3a" — the main-flow step this extends. */
+  step: string
+  /** condition / guard, e.g. "[payment declined]". */
+  condition: string
+  behavior: string
+  /** main-flow step to return to, or "— (end)". */
+  backTo: string
+}
+
+/** A use case of chapter 2 — aligned with my-sdd/templates/use-case.md. */
+export interface UseCase {
+  id: string
+  /** UC-<NN> reference. */
+  ref: string
+  title: string
+  primaryActor: string
+  secondaryActors: string
+  /** The business event that starts the use case. */
+  trigger: string
+  /** One sentence: what the actor wants to achieve. */
+  goal: string
+  /** Conditions that must all be true before the main flow starts. */
+  preconditions: string[]
+  mainFlow: FlowStep[]
+  /** State the system is in after a successful main flow. */
+  postcondition: string
+  extensions: FlowExtension[]
+  /** BR references exercised by this use case (chapter 5). */
+  ruleRefs: string[]
+}
+
+/** A functional rule of chapter 5 — aligned with the my-sdd Business Rules table. */
+export interface FunctionalRule {
+  id: string
+  /** BR-<NN> reference. */
+  ref: string
+  description: string
+  /** regulation / stakeholder / decision. */
+  source: string
+}
+
+/**
+ * PlantUML sequence-diagram participant kinds — each value is the exact
+ * keyword PlantUML expects (`actor "X" as A`, `database "X" as D`, …).
+ */
+export type SeqParticipantKind =
+  | 'actor' | 'participant' | 'database' | 'boundary'
+  | 'collections' | 'entity' | 'control' | 'queue'
+
+/** The participant kinds offered in the editor, in display order. */
+export const SEQ_PARTICIPANT_KINDS: SeqParticipantKind[] = [
+  'actor', 'participant', 'database', 'boundary', 'collections', 'entity', 'control', 'queue',
+]
+
+/**
+ * Message arrow kinds. `sync`/`return`/`async`/`lost` map to the PlantUML
+ * arrows `->`, `-->`, `->>`, `->x`; `self` renders as `A -> A`.
+ */
+export type SeqMessageKind = 'sync' | 'return' | 'async' | 'lost' | 'self'
+
+/** One lifeline of a sequence diagram (chapter 3). */
+export interface SeqParticipant {
+  id: string
+  name: string
+  kind: SeqParticipantKind
+}
+
+/** One arrow between two participants. */
+export interface SeqMessage {
+  id: string
+  /** Participant id the message originates from. */
+  from: string
+  /** Participant id the message targets (== `from` for a `self` call). */
+  to: string
+  kind: SeqMessageKind
+  label: string
+}
+
+/** A sequence diagram of chapter 3 — participants (lifelines) + messages (arrows). */
+export interface SequenceDiagram {
+  id: string
+  title: string
+  participants: SeqParticipant[]
+  messages: SeqMessage[]
+}
+
+export interface DocumentModel {
+  title: string
+  /** Chapter 1 — rich text (HTML). */
+  intro: string
+  /** Chapter 2 — structured use cases. */
+  useCases: UseCase[]
+  /** Chapter 3 — sequence diagrams (PlantUML), structured like the use cases. */
+  diagrams: SequenceDiagram[]
+  /** Chapter 4 — the state machine. */
+  machine: StateMachine
+  /** Chapter 5 — structured functional rules. */
+  rules: FunctionalRule[]
+}
+
+export type IssueSeverity = 'error' | 'warning' | 'info'
+
+export interface Issue {
+  id: string
+  severity: IssueSeverity
+  code: string
+  message: string
+  stateIds: string[]
+  transitionIds: string[]
+}
+
+/** Worst severity attached to a state or transition, for canvas highlighting. */
+export type Severity = 'error' | 'warning'
+
+/** UML notation: `trigger [guard] / action`. */
+export function transitionLabel(t: SmTransition): string {
+  const parts: string[] = []
+  if (t.trigger.trim()) parts.push(t.trigger.trim())
+  if (t.guard.trim()) parts.push(`[${t.guard.trim()}]`)
+  if (t.action.trim()) parts.push(`/ ${t.action.trim()}`)
+  return parts.join(' ')
+}
+
+/** One entry of the simulation log. */
+export interface SimLogEntry {
+  id: string
+  kind: 'start' | 'fire' | 'ignored'
+  trigger: string
+  /** fire: source state · ignored: the state the event was ignored in · start: — */
+  fromId?: string
+  toId?: string
+  transitionId?: string
+  guard?: string
+  action?: string
+}
