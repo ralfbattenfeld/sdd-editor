@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
-import { useSdd } from './store'
+import { SAMPLES, useSdd } from './store'
+import type { SampleId } from './store'
 import type { ChapterId } from './types'
 import { importDocument } from './serialization'
 import { ChapterEditor } from './document/ChapterEditor'
@@ -33,9 +34,12 @@ export default function App() {
   const setTitle = useSdd(s => s.setTitle)
   const setExportOpen = useSdd(s => s.setExportOpen)
   const loadDoc = useSdd(s => s.loadDoc)
-  const resetSample = useSdd(s => s.resetSample)
+  const loadSample = useSdd(s => s.loadSample)
   const [checkOpen, setCheckOpen] = useState(false)
   const [mapOpen, setMapOpen] = useState(false)
+  // The sample picker is a momentary action, not a state: it always falls back
+  // to the placeholder option after a choice (confirmed or cancelled).
+  const [sampleChoice, setSampleChoice] = useState('')
 
   const errorCount = issues.filter(i => i.severity === 'error').length
   const warningCount = issues.filter(i => i.severity === 'warning').length
@@ -87,9 +91,23 @@ export default function App() {
         </button>
         <button onClick={() => setExportOpen(true)}>Export…</button>
         <button onClick={() => fileInputRef.current?.click()}>Load…</button>
-        <button onClick={() => { if (window.confirm('Replace the current document with the sample order-lifecycle spec?')) resetSample() }}>
-          Reset sample
-        </button>
+        <select
+          className="sample-select"
+          aria-label="Load a sample document"
+          title="Replace the current document with one of the built-in sample specifications"
+          value={sampleChoice}
+          onChange={e => {
+            const id = e.target.value as SampleId
+            setSampleChoice('')
+            const sample = SAMPLES.find(s => s.id === id)
+            if (sample && window.confirm(`Replace the current document with the "${sample.label}" sample?`)) loadSample(id)
+          }}
+        >
+          <option value="" disabled>Sample…</option>
+          {SAMPLES.map(s => (
+            <option key={s.id} value={s.id}>{s.label}</option>
+          ))}
+        </select>
         <input ref={fileInputRef} type="file" accept="application/json,.json,.md,.markdown,.adoc,.txt" hidden onChange={onFileChosen} />
       </header>
 

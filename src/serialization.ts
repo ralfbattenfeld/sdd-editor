@@ -251,12 +251,16 @@ function buildUseCase(
   // stable ids derived from the UC ref (uc-01), so round-trips keep them
   const digits = ref.match(/(\d+)$/)?.[1]
   const ucId = digits ? `uc-${digits.padStart(2, '0')}` : `uc-new-${(useCaseCounter += 1)}`
+  // The exporters write "none" for an empty secondary-actors field — map the
+  // placeholder back so export → import is stable (a secondary actor literally
+  // named "none" is pathological; the export convention wins).
+  const secondary = fields.get('Secondary actors') ?? ''
   return {
     id: ucId,
     ref,
     title,
     primaryActor: fields.get('Primary actor') ?? '',
-    secondaryActors: fields.get('Secondary actors') ?? '',
+    secondaryActors: secondary === 'none' ? '' : secondary,
     trigger: fields.get('Trigger') ?? '',
     goal,
     preconditions,

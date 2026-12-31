@@ -1,5 +1,5 @@
-import { derivePetriFromMachine } from './petri'
-import type { DocumentModel, PetriModel } from './types'
+import { derivePetriFromMachine, stablePetriIds } from './petri'
+import type { DocumentModel } from './types'
 
 /**
  * Sample document seeded from `my-sdd/examples/order-lifecycle.md` —
@@ -223,20 +223,4 @@ trigger each event.</p>
   // FSM → 1-safe-net embedding — with ids remapped to the sequential scheme
   // the file importers assign, so export → import stays deep-equal.
   return { ...doc, petri: stablePetriIds(derivePetriFromMachine(doc.machine)) }
-}
-
-/** `pl-<stateId>` / `pt-<transitionId>` → `pl-01…` / `pt-01…` (order-preserving). */
-function stablePetriIds(petri: PetriModel): PetriModel {
-  const placeIds = new Map(petri.places.map((p, i) => [p.id, `pl-${String(i + 1).padStart(2, '0')}`]))
-  const transitionIds = new Map(petri.transitions.map((t, i) => [t.id, `pt-${String(i + 1).padStart(2, '0')}`]))
-  return {
-    ...petri,
-    places: petri.places.map(p => ({ ...p, id: placeIds.get(p.id)! })),
-    transitions: petri.transitions.map(t => ({
-      ...t,
-      id: transitionIds.get(t.id)!,
-      input: t.input.map(id => placeIds.get(id) ?? id),
-      output: t.output.map(id => placeIds.get(id) ?? id),
-    })),
-  }
 }

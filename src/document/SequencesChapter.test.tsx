@@ -12,7 +12,7 @@ import { useSdd } from '../store'
 describe('SequencesChapter', () => {
   beforeEach(() => {
     localStorage.clear()
-    useSdd.getState().resetSample()
+    useSdd.getState().loadSample('order')
   })
 
   function openChapter(): HTMLElement {

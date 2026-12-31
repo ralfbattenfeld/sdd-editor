@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render } from '@testing-library/react'
 import App from './App'
 
@@ -67,5 +67,28 @@ describe('App smoke', () => {
     expect(view!.textContent).toContain('initial marking')
     // The legend explains the notation.
     expect(view!.textContent).toContain('place = state')
+  })
+
+  it('switches samples from the top-bar picker', () => {
+    localStorage.clear()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { container } = render(<App />)
+    const select = container.querySelector<HTMLSelectElement>('select[aria-label="Load a sample document"]')
+    expect(select).not.toBeNull()
+    expect(Array.from(select!.options).map(o => o.textContent)).toEqual(['Sample…', 'Order lifecycle', 'Kitchensink member registry'])
+
+    // … switch to the kitchensink sample …
+    fireEvent.change(select!, { target: { value: 'kitchensink' } })
+    expect(container.querySelector<HTMLInputElement>('.title-input')?.value)
+      .toBe('Functional Specification: Kitchensink Member Registry')
+    // … which is consistent too (info notes only — the summary stays green).
+    expect(container.querySelector('.issue-summary')?.textContent).toBe('✓ document consistent')
+
+    // A cancelled confirmation keeps the current document.
+    confirm.mockReturnValue(false)
+    fireEvent.change(select!, { target: { value: 'order' } })
+    expect(container.querySelector<HTMLInputElement>('.title-input')?.value)
+      .toBe('Functional Specification: Kitchensink Member Registry')
+    confirm.mockRestore()
   })
 })

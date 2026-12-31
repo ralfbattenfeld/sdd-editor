@@ -9,7 +9,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "generate:samples": "esbuild scripts/generate-samples.ts --bundle --platform=node --format=esm --external:jsdom --outfile=scripts/.generate-samples.mjs --log-level=warning && node scripts/.generate-samples.mjs"
   },
   "dependencies": {
     "@dbml/core": "^13.1.1",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.12",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.5.0",

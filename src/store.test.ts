@@ -5,7 +5,7 @@ import { migrateDocument } from './migrate'
 describe('document store', () => {
   beforeEach(() => {
     localStorage.clear()
-    useSdd.getState().resetSample()
+    useSdd.getState().loadSample('order')
   })
 
   it('persists intro edits to the document and to localStorage', () => {

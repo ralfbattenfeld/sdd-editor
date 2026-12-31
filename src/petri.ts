@@ -205,6 +205,27 @@ export function derivePetriFromMachine(m: StateMachine): PetriModel {
 }
 
 /**
+ * `pl-<stateId>` / `pt-<transitionId>` → `pl-01…` / `pt-01…` (order-preserving).
+ * The file importers assign the sequential scheme; the samples derive their
+ * chapter 7 the same way the importer would, so export → import stays
+ * deep-equal.
+ */
+export function stablePetriIds(petri: PetriModel): PetriModel {
+  const placeIds = new Map(petri.places.map((p, i) => [p.id, `pl-${String(i + 1).padStart(2, '0')}`]))
+  const transitionIds = new Map(petri.transitions.map((t, i) => [t.id, `pt-${String(i + 1).padStart(2, '0')}`]))
+  return {
+    ...petri,
+    places: petri.places.map(p => ({ ...p, id: placeIds.get(p.id)! })),
+    transitions: petri.transitions.map(t => ({
+      ...t,
+      id: transitionIds.get(t.id)!,
+      input: t.input.map(id => placeIds.get(id) ?? id),
+      output: t.output.map(id => placeIds.get(id) ?? id),
+    })),
+  }
+}
+
+/**
  * Where the transition bars of an *independent* model sit: transitions carry
  * no position of their own — the bar is drawn at the centroid of its input and
  * output places, spread vertically when several bars share a spot, and pushed

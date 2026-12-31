@@ -8,6 +8,7 @@ import type {
 } from './types'
 import { emptyDataModel, isDocument, migrateDocument } from './migrate'
 import { sampleDocument } from './sample'
+import { kitchensinkDocument } from './sampleKitchensink'
 import { validateDocument } from './crosscheck'
 import { derivePetriFromMachine } from './petri'
 import { fire, initialMarking } from './petrianalysis'
@@ -15,6 +16,14 @@ import type { Marking } from './petrianalysis'
 import type { ParsedSequenceDiagram } from './seqimport'
 
 const STORAGE_KEY = 'sdd-editor-prototype:v1'
+
+/** The built-in demo documents the top-bar sample picker offers. */
+export type SampleId = 'order' | 'kitchensink'
+
+export const SAMPLES: { id: SampleId; label: string; build: () => DocumentModel }[] = [
+  { id: 'order', label: 'Order lifecycle', build: sampleDocument },
+  { id: 'kitchensink', label: 'Kitchensink member registry', build: kitchensinkDocument },
+]
 
 let counter = 0
 export function uid(prefix: string): string {
@@ -233,7 +242,8 @@ export interface SddStore {
 
   focusIssue(issue: Issue): void
   loadDoc(doc: DocumentModel): void
-  resetSample(): void
+  /** Replace the document with one of the built-in samples (top-bar picker). */
+  loadSample(id: SampleId): void
 }
 
 const initialDoc = loadInitialDoc()
@@ -960,8 +970,10 @@ export const useSdd = create<SddStore>()((set, get) => {
       })
     },
 
-    resetSample: () => {
-      commit(sampleDocument())
+    loadSample: (id) => {
+      const sample = SAMPLES.find(s => s.id === id)
+      if (!sample) return
+      commit(sample.build())
       set({
         selectedStateId: null, selectedTransitionId: null, focus: null,
         selectedPetriPlaceId: null, selectedPetriTransitionId: null, petriSim: IDLE_PETRI_SIM,

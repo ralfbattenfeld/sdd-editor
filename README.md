@@ -25,6 +25,13 @@ Tests (Vitest + jsdom — editor editability and store persistence):
 npm test
 ```
 
+The two built-in sample documents are also written as loadable files into
+`samples/` (JSON + Markdown each — open them with *Load…*):
+
+```bash
+npm run generate:samples
+```
+
 ## What the prototype does
 
 **Document chapters**
@@ -92,12 +99,25 @@ npm test
   v2 (no sequence-diagram chapter) gets an empty chapter 4, documents predating
   chapter 2 get an empty data model, documents predating chapter 7 get a Petri
   model derived from the state machine. Nothing is lost.
-- Seeded with the `my-sdd` worked example (order lifecycle: Created → Paid →
-  Shipped → Delivered / Cancelled, transitions T-01…T-07 including the
-  self-loop "Order cancelled after payment → rejected", use cases UC-01…UC-03,
-  two sequence diagrams — "Place order" and the BR-02 rejection path — rules
-  BR-01/BR-02 + NFRs, and the webshop data model customer / order / order_item
-  / product with its three many-to-one relationships).
+- **Two built-in sample documents**, picked from the **Sample…** selector in the
+  top bar (each replaces the current document after a confirmation):
+  - **Order lifecycle** (seeded on first start) — the `my-sdd` worked example:
+    Created → Paid → Shipped → Delivered / Cancelled, transitions T-01…T-07
+    including the self-loop "Order cancelled after payment → rejected", use
+    cases UC-01…UC-03, two sequence diagrams — "Place order" and the BR-02
+    rejection path — rules BR-01/BR-02 + NFRs, and the webshop data model
+    customer / order / order_item / product with its three many-to-one
+    relationships.
+  - **Kitchensink member registry** — extracted from the WildFly `kitchensink`
+    quickstart: the same member record reached through two doors (JSF web form
+    + REST API), the Bean-Validation constraints as business rules BR-01…BR-07,
+    the registration-attempt machine (Entered → Checked → Registered / Rejected,
+    including the 400 field-map and 409 "Email taken" paths), four use cases and
+    four sequence diagrams, and a single-table data model. TC-03/TC-04 name the
+    negative tests the spec calls for but the quickstart does not ship.
+  Both samples travel as loadable files under `samples/` (JSON + Markdown,
+  `npm run generate:samples`), generated from the very builders the app seeds
+  from — they can never drift apart.
 
 **State machine workspace (chapter 5)**
 
@@ -341,7 +361,10 @@ diagrams, transitions grouped in a band under the use cases they trigger):
 - **Load…** (top bar) reads `.json`, `.md` or `.adoc` back into the editor —
   the importers parse exactly what the exporters write, so
   export → load → export is stable (round-trip tested). Node positions are
-  re-laid out with *Auto layout* on import (files carry no coordinates).
+  re-laid out with *Auto layout* on import (files carry no coordinates). The
+  two sample documents ship as ready-made files under `samples/`
+  (`kitchensink-member-registry` / `order-lifecycle`, JSON + Markdown).
+  The **Sample…** selector (top bar) loads them as built-ins instead.
 - **⭳ Import PlantUML…** (chapter 4 view bar) is the diagram-level counterpart:
   paste PlantUML or pick a `.puml` file and every `@startuml` block becomes a
   new editable diagram — with a live preview and warnings for anything the flat
@@ -372,6 +395,7 @@ diagrams, transitions grouped in a band under the use cases they trigger):
 src/
 ├── types.ts          # domain model: DocumentModel, DataModel, UseCase, SequenceDiagram, FunctionalRule, StateMachine…
 ├── sample.ts         # seeded order-lifecycle example (from my-sdd/examples)
+├── sampleKitchensink.ts # the kitchensink member-registry example (WildFly quickstart)
 ├── store.ts          # zustand store — the document model is the single source of truth
 ├── migrate.ts        # v1 (free-HTML chapters) → structured model; v2 → v3 (diagrams) migration
 ├── dbml.ts           # data model ↔ DBML source + SQL DDL (via @dbml/core: parse, export, import)
@@ -420,6 +444,11 @@ src/
     ├── PetriInspector.tsx        # edit selected place / transition / arcs (checkbox lists)
     ├── PetriSimPanel.tsx         # firing simulation: marking, log, undo, dead-end verdicts
     └── PetriAnalysisPanel.tsx    # net analysis issues, click-to-focus
+
+scripts/
+└── generate-samples.ts # writes samples/ from the two sample builders (npm run generate:samples)
+
+samples/               # the two sample documents as loadable files (JSON + Markdown each)
 ```
 
 Key decisions:
