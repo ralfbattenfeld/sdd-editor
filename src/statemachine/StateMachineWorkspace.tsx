@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { useSdd } from '../store'
 import type { IssueSeverity } from '../types'
@@ -49,7 +49,9 @@ export function StateMachineWorkspace() {
   /** Main-area view: the state-machine canvas or the derived Petri net. */
   const [mainView, setMainView] = useState<'machine' | 'petri'>('machine')
   const mainRef = useRef<HTMLDivElement>(null)
-  const dragging = useRef(false)
+  /** Latest height — read by the drag-end handler without re-subscribing. */
+  const heightRef = useRef(sideHeight)
+  useEffect(() => { heightRef.current = sideHeight }, [sideHeight])
 
   const persist = (value: number) => {
     try {
@@ -59,26 +61,46 @@ export function StateMachineWorkspace() {
     }
   }
 
-  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    dragging.current = true
-    setResizing(true)
-    event.currentTarget.setPointerCapture(event.pointerId)
+  // Window-level drag listeners — the reliable pattern for resize handles:
+  // pointer capture on a thin element can lose events (re-renders, browser
+  // quirks), while window listeners keep receiving moves for the whole drag,
+  // even when the pointer leaves the handle or passes over the canvas.
+  useEffect(() => {
+    if (!resizing) return
+    const onMove = (event: globalThis.PointerEvent) => {
+      if (!mainRef.current) return
+      // The handle sits above the panel: its distance to the pointer's y is
+      // the panel's height.
+      const rect = mainRef.current.getBoundingClientRect()
+      setSideHeight(clamp(rect.bottom - event.clientY, MIN_SIDE_HEIGHT, MAX_SIDE_HEIGHT))
+    }
+    const onUp = () => {
+      setResizing(false)
+      persist(heightRef.current)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    // Drag feedback across the whole window, incl. over the React Flow canvas.
+    const prevCursor = document.body.style.cursor
+    const prevSelect = document.body.style.userSelect
+    document.body.style.cursor = 'row-resize'
+    document.body.style.userSelect = 'none'
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      document.body.style.cursor = prevCursor
+      document.body.style.userSelect = prevSelect
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resizing])
+
+  const onResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault()
+    setResizing(true)
   }
-  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragging.current || !mainRef.current) return
-    const rect = mainRef.current.getBoundingClientRect()
-    // The handle sits above the panel: its distance to the pointer's y is
-    // the panel's height.
-    const next = clamp(rect.bottom - event.clientY, MIN_SIDE_HEIGHT, MAX_SIDE_HEIGHT)
-    setSideHeight(next)
-    persist(next)
-  }
-  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    dragging.current = false
-    setResizing(false)
-    event.currentTarget.releasePointerCapture(event.pointerId)
-  }
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = event.key === 'ArrowUp' || event.key === 'ArrowDown'
       ? (event.key === 'ArrowDown' ? 16 : -16)
@@ -171,9 +193,7 @@ export function StateMachineWorkspace() {
           aria-valuenow={sideHeight}
           tabIndex={0}
           title="Drag to resize — double-click resets"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
+          onPointerDown={onResizePointerDown}
           onDoubleClick={() => {
             setSideHeight(DEFAULT_SIDE_HEIGHT)
             persist(DEFAULT_SIDE_HEIGHT)
