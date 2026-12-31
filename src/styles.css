@@ -112,20 +112,20 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
 .badge-errors { background: #fdecea; color: #c62828; }
 .sm-tabs button.active .badge { background: rgba(255, 255, 255, 0.25); color: #fff; }
 
-.sm-main { flex: 1; display: flex; min-height: 0; }
-.sm-main.resizing { user-select: none; cursor: col-resize; }
+.sm-main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.sm-main.resizing { user-select: none; cursor: row-resize; }
 .sm-main.resizing .react-flow * { user-select: none; }
-.sm-canvas { flex: 1; min-width: 0; position: relative; }
+.sm-canvas { flex: 1; min-width: 0; min-height: 0; position: relative; }
 .sm-canvas .react-flow { width: 100%; height: 100%; }
 
-/* drag handle between canvas and side panel */
+/* drag handle between canvas and the panel below */
 .sm-resizer {
-  width: 6px; flex-shrink: 0; cursor: col-resize; touch-action: none;
+  width: 100%; height: 6px; flex-shrink: 0; cursor: row-resize; touch-action: none;
   background: #e2e8f0; transition: background 0.15s;
+  border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;
 }
 .sm-resizer:hover, .sm-resizer:focus-visible, .sm-resizer:active { background: #93c5fd; }
 .sm-resizer:focus-visible { outline: 2px solid #3b82f6; outline-offset: -2px; }
-.sm-main.resizing { cursor: col-resize; }
 .canvas-wrap { position: absolute; inset: 0; }
 .canvas-floating { position: absolute; top: 12px; right: 12px; z-index: 5; }
 .canvas-hint {
@@ -240,9 +240,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
 .edge-error path { stroke: #e5484d !important; }
 .edge-warning path { stroke: #f59e0b !important; }
 
-/* ---------- side panel ---------- */
+/* ---------- panel below the canvas ---------- */
 .sm-side {
-  width: var(--sm-side-width, 400px); flex-shrink: 0; background: #fff;
+  width: 100%; height: var(--sm-side-height, 320px); flex-shrink: 0; background: #fff;
   overflow: auto; padding: 14px; min-width: 0;
 }
 .sm-side h3 { margin: 0 0 12px; font-size: 15px; }
@@ -585,21 +585,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
   .sidebar button { flex-shrink: 0; white-space: nowrap; text-align: center; padding: 8px 12px; }
   .content { flex: 1; min-height: 0; }
 
-  /* state machine workspace: canvas above, side panel below */
+  /* state machine workspace: the panel below the canvas is already the
+     narrow-screen layout — only the toolbar needs to wrap */
   .sm-toolbar { flex-wrap: wrap; gap: 8px; }
   .machine-name { flex: 1 1 160px; width: auto; min-width: 0; }
   .sm-tabs { flex-wrap: wrap; }
-  .sm-main { flex-direction: column; }
-  .sm-canvas { flex: 1; min-height: 0; }
-  .sm-resizer {
-    width: 100%; height: 6px; cursor: row-resize;
-    border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;
-  }
-  .sm-main.resizing { cursor: row-resize; }
-  .sm-side {
-    width: 100%; height: var(--sm-side-height, 320px);
-    flex-shrink: 0; border-left: none;
-  }
 
   /* chapters and tables */
   .chapter-page { padding: 14px 12px 48px; }

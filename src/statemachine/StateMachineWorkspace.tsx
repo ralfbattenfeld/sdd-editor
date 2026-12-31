@@ -10,16 +10,10 @@ import { ValidationPanel } from './ValidationPanel'
 import { SimulationPanel } from './SimulationPanel'
 import { RenderedDiagram } from './RenderedDiagram'
 
-const SIDE_WIDTH_KEY = 'sdd-editor-prototype:side-width'
 const SIDE_HEIGHT_KEY = 'sdd-editor-prototype:side-height'
-const MIN_SIDE = 260
-const MAX_SIDE = 720
-const DEFAULT_SIDE = 400
 const MIN_SIDE_HEIGHT = 160
 const MAX_SIDE_HEIGHT = 640
 const DEFAULT_SIDE_HEIGHT = 320
-/** Must match the CSS breakpoint where .sm-main switches to a column. */
-const STACKED_QUERY = '(max-width: 900px)'
 
 function clamp(value: number, min: number, max: number): number {
   return Math.round(Math.min(max, Math.max(min, value)))
@@ -31,13 +25,14 @@ function readSaved(key: string, fallback: number, min: number, max: number): num
 }
 
 /**
- * Chapter 4 workspace: canvas on the left, side panel (inspector /
- * verification / transition table / simulation / diagram) on the right —
- * all views bound to the same state machine model.
+ * Chapter 4 workspace: canvas on top, panel below (inspector /
+ * verification / transition table / simulation / diagram) — all views bound
+ * to the same state machine model.
  *
- * The side panel is resizable: drag the handle (or use the arrow keys,
- * double-click resets). The width persists in localStorage. On narrow
- * screens the layout stacks vertically instead (see the media query).
+ * The panel spans the *full width* of the workspace: the eight-column
+ * transition table is far more readable for business analysts than squeezed
+ * into a side column. Its height is resizable — drag the handle (or use the
+ * arrow keys, double-click resets); the height persists in localStorage.
  */
 export function StateMachineWorkspace() {
   const machine = useSdd(s => s.doc.machine)
@@ -48,8 +43,6 @@ export function StateMachineWorkspace() {
   const setSideTab = useSdd(s => s.setSideTab)
   const addState = useSdd(s => s.addState)
 
-  const [sideWidth, setSideWidth] = useState<number>(() =>
-    readSaved(SIDE_WIDTH_KEY, DEFAULT_SIDE, MIN_SIDE, MAX_SIDE))
   const [sideHeight, setSideHeight] = useState<number>(() =>
     readSaved(SIDE_HEIGHT_KEY, DEFAULT_SIDE_HEIGHT, MIN_SIDE_HEIGHT, MAX_SIDE_HEIGHT))
   const [resizing, setResizing] = useState(false)
@@ -58,9 +51,9 @@ export function StateMachineWorkspace() {
   const mainRef = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
 
-  const persist = (key: string, value: number) => {
+  const persist = (value: number) => {
     try {
-      localStorage.setItem(key, String(value))
+      localStorage.setItem(SIDE_HEIGHT_KEY, String(value))
     } catch {
       // storage blocked — the size just won't persist
     }
@@ -75,17 +68,11 @@ export function StateMachineWorkspace() {
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!dragging.current || !mainRef.current) return
     const rect = mainRef.current.getBoundingClientRect()
-    if (window.matchMedia(STACKED_QUERY).matches) {
-      // stacked layout: the handle resizes the side panel's height
-      const next = clamp(rect.bottom - event.clientY, MIN_SIDE_HEIGHT, MAX_SIDE_HEIGHT)
-      setSideHeight(next)
-      persist(SIDE_HEIGHT_KEY, next)
-    } else {
-      // side-by-side layout: the handle resizes the side panel's width
-      const next = clamp(rect.right - event.clientX, MIN_SIDE, MAX_SIDE)
-      setSideWidth(next)
-      persist(SIDE_WIDTH_KEY, next)
-    }
+    // The handle sits above the panel: its distance to the pointer's y is
+    // the panel's height.
+    const next = clamp(rect.bottom - event.clientY, MIN_SIDE_HEIGHT, MAX_SIDE_HEIGHT)
+    setSideHeight(next)
+    persist(next)
   }
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     dragging.current = false
@@ -93,26 +80,19 @@ export function StateMachineWorkspace() {
     event.currentTarget.releasePointerCapture(event.pointerId)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const stacked = window.matchMedia(STACKED_QUERY).matches
     const step = event.key === 'ArrowUp' || event.key === 'ArrowDown'
       ? (event.key === 'ArrowDown' ? 16 : -16)
-      : event.key === 'ArrowLeft' ? 16 : event.key === 'ArrowRight' ? -16 : 0
+      : 0
     if (step === 0 && event.key !== 'Home') return
     event.preventDefault()
     if (event.key === 'Home') {
-      if (stacked) { setSideHeight(DEFAULT_SIDE_HEIGHT); persist(SIDE_HEIGHT_KEY, DEFAULT_SIDE_HEIGHT) }
-      else { setSideWidth(DEFAULT_SIDE); persist(SIDE_WIDTH_KEY, DEFAULT_SIDE) }
+      setSideHeight(DEFAULT_SIDE_HEIGHT)
+      persist(DEFAULT_SIDE_HEIGHT)
       return
     }
-    if (stacked) {
-      const next = clamp(sideHeight + step, MIN_SIDE_HEIGHT, MAX_SIDE_HEIGHT)
-      setSideHeight(next)
-      persist(SIDE_HEIGHT_KEY, next)
-    } else {
-      const next = clamp(sideWidth + step, MIN_SIDE, MAX_SIDE)
-      setSideWidth(next)
-      persist(SIDE_WIDTH_KEY, next)
-    }
+    const next = clamp(sideHeight + step, MIN_SIDE_HEIGHT, MAX_SIDE_HEIGHT)
+    setSideHeight(next)
+    persist(next)
   }
 
   const counts: Record<IssueSeverity, number> = { error: 0, warning: 0, info: 0 }
@@ -178,10 +158,7 @@ export function StateMachineWorkspace() {
       <div
         className={`sm-main${resizing ? ' resizing' : ''}`}
         ref={mainRef}
-        style={{
-          '--sm-side-width': `${sideWidth}px`,
-          '--sm-side-height': `${sideHeight}px`,
-        } as CSSProperties}
+        style={{ '--sm-side-height': `${sideHeight}px` } as CSSProperties}
       >
         <div className="sm-canvas">
           {mainView === 'machine' ? <StateMachineCanvas /> : <PetriView />}
@@ -189,22 +166,17 @@ export function StateMachineWorkspace() {
         <div
           className="sm-resizer"
           role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize the side panel — drag, or use the arrow keys; double-click resets"
-          aria-valuenow={sideWidth}
+          aria-orientation="horizontal"
+          aria-label="Resize the panel below — drag, or use the arrow keys; double-click resets"
+          aria-valuenow={sideHeight}
           tabIndex={0}
           title="Drag to resize — double-click resets"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onDoubleClick={() => {
-            if (window.matchMedia(STACKED_QUERY).matches) {
-              setSideHeight(DEFAULT_SIDE_HEIGHT)
-              persist(SIDE_HEIGHT_KEY, DEFAULT_SIDE_HEIGHT)
-            } else {
-              setSideWidth(DEFAULT_SIDE)
-              persist(SIDE_WIDTH_KEY, DEFAULT_SIDE)
-            }
+            setSideHeight(DEFAULT_SIDE_HEIGHT)
+            persist(DEFAULT_SIDE_HEIGHT)
           }}
           onKeyDown={onKeyDown}
         />

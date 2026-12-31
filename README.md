@@ -84,13 +84,14 @@ npm test
   onto another state to create a transition, click to select, `Auto layout`
   arranges states left-to-right by depth. The `[*]` start dot renders entry
   transitions (`[*] --> Created : Order placed [stock available] / Reserve stock`).
-- **Resizable layout**: drag the handle between the canvas and the side panel
-  (or focus it and use the arrow keys; double-click / `Home` resets). The width
-  persists in localStorage. On screens ≤ 900px the workspace stacks
-  vertically (canvas above, panel below) and the same handle resizes the
-  panel's *height*; the whole app is responsive (the chapter sidebar becomes a
-  horizontal strip, the toolbar and export modal wrap).
-- **Inspector** (side panel): edit the selected state (name, description,
+- **Canvas above, panel below**: the panel (inspector / verification / table /
+  simulation / diagram) spans the **full width** of the workspace — the
+  eight-column transition table is far more readable than in a side column.
+  Drag the horizontal handle between canvas and panel (or focus it and use the
+  arrow keys; double-click / `Home` resets) to resize its height; the height
+  persists in localStorage. The whole app is responsive (the chapter sidebar
+  becomes a horizontal strip, the toolbar and export modal wrap).
+- **Inspector** (bottom panel): edit the selected state (name, description,
   initial/final) or transition (source, target, trigger, guard, action,
   use-case ref, test ref).
 - **Table tab**: the transition table with the my-sdd columns
@@ -267,7 +268,7 @@ src/
 │   ├── SequenceImportDialog.tsx # paste/file PlantUML → live preview → import (chapter 3)
 │   └── RulesChapter.tsx        # structured functional rules (chapter 5)
 └── statemachine/
-    ├── StateMachineWorkspace.tsx  # toolbar + canvas + side panel layout (machine / Petri toggle)
+    ├── StateMachineWorkspace.tsx  # toolbar + canvas + bottom panel layout (machine / Petri toggle)
     ├── Canvas.tsx                # React Flow: views derived from the model
     ├── PetriView.tsx             # the derived Petri net — places, bars, live token, legend
     ├── Inspector.tsx             # edit selected state / transition
