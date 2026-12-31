@@ -25,7 +25,7 @@ function readSaved(key: string, fallback: number, min: number, max: number): num
 }
 
 /**
- * Chapter 4 workspace: canvas on top, panel below (inspector /
+ * Chapter 5 workspace: canvas on top, panel below (inspector /
  * verification / transition table / simulation / diagram) — all views bound
  * to the same state machine model.
  *
@@ -131,7 +131,7 @@ export function StateMachineWorkspace() {
           aria-label="State machine name"
         />
         <button onClick={addState}>+ Add state</button>
-        <div className="sm-view-toggle" role="tablist" aria-label="Chapter 4 view">
+        <div className="sm-view-toggle" role="tablist" aria-label="Chapter 5 view">
           <button
             role="tab"
             aria-selected={mainView === 'machine'}

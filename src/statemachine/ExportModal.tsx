@@ -21,9 +21,9 @@ interface TabConfig {
 
 /**
  * Export dialog. Two groups:
- *  - the whole document (all five chapters) as Markdown or AsciiDoc;
- *  - diagrams: the use case diagram (chapter 2), the sequence diagrams
- *    (chapter 3) and the state machine (chapter 4) as PlantUML / Mermaid.
+ *  - the whole document (all seven chapters) as Markdown or AsciiDoc;
+ *  - diagrams: the use case diagram (chapter 3), the sequence diagrams
+ *    (chapter 4) and the state machine (chapter 5) as PlantUML / Mermaid.
  * The document files can be loaded back via "Load…" (round-trip); the diagram
  * snippets are derived and regenerated on export.
  */
@@ -42,42 +42,42 @@ export function ExportModal() {
       content: d => toMarkdown(d),
       fileName: d => `${docSlug(d.title)}.md`,
       mime: 'text/markdown',
-      hint: 'The whole specification — all five chapters — in one Markdown file. Load it back via “Load…” (round-trip); the state machine travels as a PlantUML block plus the my-sdd transition table, and chapters 2 and 3 open with their diagrams.',
+      hint: 'The whole specification — all seven chapters — in one Markdown file. Load it back via “Load…” (round-trip); the data model travels as a DBML block, the state machine as a PlantUML block plus the my-sdd transition table, and chapters 3 and 4 open with their diagrams.',
     },
     asciidoc: {
       label: 'AsciiDoc',
       content: d => toAsciiDoc(d),
       fileName: d => `${docSlug(d.title)}.adoc`,
       mime: 'text/asciidoc',
-      hint: 'The whole specification — all five chapters — in one AsciiDoc file. Load it back via “Load…” (round-trip); the diagrams are PlantUML listings.',
+      hint: 'The whole specification — all seven chapters — in one AsciiDoc file. Load it back via “Load…” (round-trip); the diagrams are PlantUML listings.',
     },
     usecase: {
       label: 'Use case diagram',
       content: d => toUseCasePlantUml(d),
       fileName: () => 'use-case-diagram.puml',
       mime: 'text/plain',
-      hint: 'PlantUML use case diagram generated from chapter 2 — actors (primary + secondary, de-duplicated) linked to each use case inside a system boundary. Paste into any PlantUML tool, or self-host Kroki and render it live in chapter 2.',
+      hint: 'PlantUML use case diagram generated from chapter 3 — actors (primary + secondary, de-duplicated) linked to each use case inside a system boundary. Paste into any PlantUML tool, or self-host Kroki and render it live in chapter 3.',
     },
     sequence: {
       label: 'Sequence diagrams',
       content: d => toSequencePlantUmlAll(d.diagrams),
       fileName: () => 'sequence-diagrams.puml',
       mime: 'text/plain',
-      hint: 'Every sequence diagram of chapter 3 as PlantUML — one @startuml/@enduml block per diagram, generated from the participants and messages tables. Rendered live in chapter 3 (“Rendered” view).',
+      hint: 'Every sequence diagram of chapter 4 as PlantUML — one @startuml/@enduml block per diagram, generated from the participants and messages tables. Rendered live in chapter 4 (“Rendered” view).',
     },
     plantuml: {
       label: 'State machine',
       content: d => toPlantUml(d.machine),
       fileName: () => 'state-machine.puml',
       mime: 'text/plain',
-      hint: 'State machine (chapter 4) as PlantUML, following the my-sdd skeleton (<<initial>> / <<final>> stereotypes, [*] entry and exit).',
+      hint: 'State machine (chapter 5) as PlantUML, following the my-sdd skeleton (<<initial>> / <<final>> stereotypes, [*] entry and exit).',
     },
     mermaid: {
       label: 'Mermaid',
       content: d => toMermaid(d.machine),
       fileName: () => 'state-machine.mmd',
       mime: 'text/plain',
-      hint: 'State machine (chapter 4) as Mermaid stateDiagram-v2 — renders natively in Markdown on GitHub/GitLab.',
+      hint: 'State machine (chapter 5) as Mermaid stateDiagram-v2 — renders natively in Markdown on GitHub/GitLab.',
     },
   }
 

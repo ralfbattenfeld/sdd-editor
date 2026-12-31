@@ -2,10 +2,10 @@
 
 Interactive authoring UI for **spec-driven development (SDD) documents**, aimed at
 business analysts. It follows the conventions of the [`my-sdd`](../my-sdd) templates:
-a functional spec with the chapters **1) Introduction · 2) Use Cases · 3) Sequence
-Diagrams · 4) State machine · 5) Functional Rules · 6) Petri model**, transitions in
-the notation `trigger [guard] / action`, and traceability from every transition to
-the use case and test case that own it.
+a functional spec with the chapters **1) Introduction · 2) Data Model · 3) Use
+Cases · 4) Sequence Diagrams · 5) State machine · 6) Functional Rules · 7) Petri
+model**, transitions in the notation `trigger [guard] / action`, and traceability
+from every transition to the use case and test case that own it.
 
 > Prototype / spike — not production software. Everything is client-side; the
 > document is persisted in the browser's localStorage.
@@ -31,16 +31,27 @@ npm test
 
 - **Chapter 1 · Introduction** — rich text (TipTap): formatting toolbar (bold,
   italic, headings, lists, undo/redo), placeholder on empty chapters, auto-save.
-- **Chapter 2 · Use Cases** — *structured*, mirroring
+- **Chapter 2 · Data Model** — the **logical data model**, edited structurally
+  (never as markdown tables): entities (tables) with their attributes on an
+  interactive **ER canvas** (React Flow), relationships as labeled edges
+  (N:1 / 1:N / 1:1 / N:M), and an **inspector** for the DBML column settings
+  (pk, not null, unique, increment, default, note). **DBML is the interchange
+  format**, not the editing surface: the **DBML tab** shows the generated
+  source plus its live Kroki rendering, **Import…** reads `.dbml` files *or*
+  SQL DDL scripts (converted through DBML), **Export DBML** hands the model to
+  dbdiagram.io / Kroki / any `@dbml` tooling, and **Export DDL** produces the
+  physical SQL for the developers (PostgreSQL / MySQL / SQL Server / Oracle).
+  Adding a relationship creates (or reuses) the FK column automatically.
+- **Chapter 3 · Use Cases** — *structured*, mirroring
   `my-sdd/templates/use-case.md`: UC ID, primary/secondary actors, trigger,
   goal, preconditions, a main-flow step table (Step | Actor | Action | System
   response), postcondition, extensions table (Step | Condition | Behavior |
   Back to step) and the business rules exercised. Each use case also shows its
-  **triggered state transitions**, derived live from chapter 4 (the transitions
+  **triggered state transitions**, derived live from chapter 5 (the transitions
   whose *Use case* column references the UC) — it can never drift out of sync.
   A **Diagram** view renders the **use case diagram** (actors → use cases, via
   PlantUML/Kroki) from the same model — toggle it at the top of the chapter.
-- **Chapter 3 · Sequence Diagrams** — *structured and interactive*, one card per
+- **Chapter 4 · Sequence Diagrams** — *structured and interactive*, one card per
   diagram: **participants** (typed lifelines — `actor`, `participant`,
   `database`, `boundary`, `collections`, `entity`, `control`, `queue`; add,
   rename, reorder, remove) and **messages** (From/To selects, five arrow kinds —
@@ -60,33 +71,35 @@ npm test
   `<-`/`<--`, hidden links, …) and `title` lines; `alt`/`loop` fragments,
   notes and activation bars are skipped **with a warning**, because the model
   is a flat message list.
-- **Chapter 4** is the state machine workspace.
-- **Chapter 5 · Functional Rules** — *structured* table (Rule ID | Description
+- **Chapter 5** is the state machine workspace.
+- **Chapter 6 · Functional Rules** — *structured* table (Rule ID | Description
   | Source), BR-/NFR- refs, reorderable; an **Exercised by** column derived
-  from chapter 2's rule references.
-- **Chapter 6 · Petri Model** — an **independent, editable Petri net**: its own
+  from chapter 3's rule references.
+- **Chapter 7 · Petri Model** — an **independent, editable Petri net**: its own
   places (circles with initial tokens), transitions (bars) and arcs, with a
   **firing simulation** and a **reachable-state-space analysis** (deadlocks,
   impossible joins, choice points). It can start as the embedding of the
-  chapter-4 machine (*From state machine*) and then lives its own life — the
+  chapter-5 machine (*From state machine*) and then lives its own life — the
   net can express concurrency and synchronization a single-token state machine
   cannot. **Export PNML** hands the net to Renew / WoPeR / CPN Tools.
 - Cross-chapter linking: the transition table's *Use case* column suggests the
-  chapter-2 UC refs (datalist), so canvas, table and use cases stay consistent.
+  chapter-3 UC refs (datalist), so canvas, table and use cases stay consistent.
 - The document title, all chapter content and the state machine auto-save to
   localStorage; **Load…** / **Export… → Document JSON / Markdown / AsciiDoc**
   move documents in and out.
   Older documents are **migrated automatically** on load (`src/migrate.ts`) —
-  v1 (chapters 2/5 as free HTML) is parsed into the structured model, v2 (no
-  sequence-diagram chapter) gets an empty chapter 3, documents predating
-  chapter 6 get a Petri model derived from the state machine. Nothing is lost.
+  v1 (use cases and rules as free HTML) is parsed into the structured model,
+  v2 (no sequence-diagram chapter) gets an empty chapter 4, documents predating
+  chapter 2 get an empty data model, documents predating chapter 7 get a Petri
+  model derived from the state machine. Nothing is lost.
 - Seeded with the `my-sdd` worked example (order lifecycle: Created → Paid →
   Shipped → Delivered / Cancelled, transitions T-01…T-07 including the
   self-loop "Order cancelled after payment → rejected", use cases UC-01…UC-03,
   two sequence diagrams — "Place order" and the BR-02 rejection path — rules
-  BR-01/BR-02 + NFRs).
+  BR-01/BR-02 + NFRs, and the webshop data model customer / order / order_item
+  / product with its three many-to-one relationships).
 
-**State machine workspace (chapter 4)**
+**State machine workspace (chapter 5)**
 
 - **Canvas** (React Flow): drag states around, drag from a state's right handle
   onto another state to create a transition, click to select, `Auto layout`
@@ -134,9 +147,49 @@ npm test
   (`buildPetriNet` is a pure function over the model), so it can never drift
   from the machine.
 
-**Petri model workspace (chapter 6)**
+**Data model workspace (chapter 2)**
 
-The independent net — the full Option B. Same layout as chapter 4 (canvas
+Same layout as chapter 5 (canvas above, resizable panel below), three tabs plus
+toolbar actions:
+
+- **Canvas** (React Flow): entities are boxes listing their attributes
+  (name, type, and the column settings as badges — **PK** gold, **FK** blue,
+  **NN** gray, **UQ** purple, **INC** green); relationships are edges labeled
+  with their cardinality (N:1 / 1:N / 1:1 / N:M). Drag entities, click a box
+  or an edge to edit it; the FK badge marks the endpoint column a directional
+  relationship hangs on. Verification colors the boxes (red = error, amber =
+  warning), so canvas and document check agree at a glance.
+- **Editing**: *+ Entity* / *+ Relationship* in the toolbar (a relationship
+  needs two entities); the **inspector** edits the selection — entities (name,
+  description) and their attributes (name, type, default as a DBML literal,
+  pk / not null / unique / increment flags, description), relationships
+  (cardinality, endpoint entities + columns — changing an entity re-picks its
+  column automatically). **Adding a relationship creates the FK column** on
+  the many side (reusing an existing `<entity>_id` when it is there), typed
+  like the referenced key — analysts never type FK columns by hand. *Auto
+  layout* grids the entities.
+- **DBML tab** — the generated DBML source (read-only; the structured editors
+  own the model) plus its **live Kroki rendering** (`POST /dbml/svg`) — the
+  proof that the model is valid DBML, and exactly what *Export DBML* writes.
+- **Issues tab** — the data model's verification (names, keys, types,
+  relationship endpoints) with the same *Show* jump the document check uses.
+- **Import…** reads a `.dbml` file or a SQL DDL script (`CREATE TABLE …` —
+  converted to DBML first, in the selected dialect); **Export DBML** downloads
+  `<model>-datamodel.dbml`; **Export DDL** downloads `<model>-schema.sql` for
+  the developers in the selected dialect (PostgreSQL / MySQL / SQL Server /
+  Oracle, notes become SQL comments). Conversion goes through the official
+  `@dbml/core` toolchain (`src/dbml.ts`) — a real parse, not regex.
+- Chapter 2 travels in the Markdown/AsciiDoc exports as a **DBML block**
+  (`## 2. Data Model` + `Model: <name>` + a ` ```dbml ` fence / `[dbml]`
+  listing) — no tables; files predating the chapter import with an empty
+  model. Known v1 limits: enum *definitions* do not travel (type names stay
+  strings), named / composite / non-unique indexes and schemas are physical
+  detail the logical model does not carry, and DBML v13 has no syntax for
+  relationship notes (entity/attribute descriptions do travel).
+
+**Petri model workspace (chapter 7)**
+
+The independent net — the full Option B. Same layout as chapter 5 (canvas
 above, resizable panel below), three tabs plus toolbar actions:
 
 - **Canvas** (React Flow): places are circles (double ring = **end place** —
@@ -149,7 +202,7 @@ above, resizable panel below), three tabs plus toolbar actions:
   place), transitions (name, use-case ref with a datalist of the real UC refs,
   test ref) and the **arcs as checkbox lists** (input places = preconditions,
   output places = postconditions). *Auto layout* grids the places; *From state
-  machine* replaces the net with the standard embedding of chapter 4 (one-shot,
+  machine* replaces the net with the standard embedding of chapter 5 (one-shot,
   with a confirmation — after that the chapters live their own lives); old
   documents predating the chapter get exactly that derivation on migration.
 - **Firing semantics** (unweighted arcs): a transition is *enabled* when every
@@ -173,12 +226,24 @@ above, resizable panel below), three tabs plus toolbar actions:
   `<initialMarker>`, transitions, unweighted arcs, graphics positions) for
   Renew, WoPeR, CPN Tools and friends (`src/pnml.ts`). The end-place flag is
   an editor annotation — PNML's ptnet grammar has no such notion.
-- Chapter 6 travels in the Markdown/AsciiDoc exports (`## 6. Petri Model` —
+- Chapter 7 travels in the Markdown/AsciiDoc exports (`## 7. Petri Model` —
   places table with initial tokens, transitions table with **place names** in
   the arc columns); files predating the chapter import with a net derived from
   the machine.
 
-**Verification checks**
+**Verification checks — data model (chapter 2)**
+
+| Check | Severity |
+|---|---|
+| Entity without a name / duplicate entity name | error |
+| Attribute without a name / duplicate attribute name within an entity | error |
+| Relationship with dangling endpoints / self-loop on one column | error |
+| Entity without attributes / without a primary key | warning |
+| Attribute without a type | warning |
+| Many-to-many relationship (junction table in the physical design) | info |
+| Entity that no relationship touches | info |
+
+**Verification checks — state machine (chapter 5)**
 
 | Check | Severity |
 |---|---|
@@ -196,18 +261,18 @@ above, resizable panel below), three tabs plus toolbar actions:
 
 **Document check — cross-chapter consistency**
 
-The state machine is verified *within itself*, the Petri model by a
-reachable-state-space analysis (chapter 6), and the **document check** verifies
-*between* the chapters, so the definitions stay consistent with each other.
-Every issue carries the chapter to fix; click the summary in the top bar to
-open it, then *Show* (canvas) or *Go to …* (chapter). Issues are also flagged
-inline: the offending UC ref / rule ref / diagram turns red in its chapter.
+The data model, the state machine and the Petri model are verified *within
+themselves*, and the **document check** verifies *between* the chapters, so the
+definitions stay consistent with each other. Every issue carries the chapter to
+fix; click the summary in the top bar to open it, then *Show* (canvas) or *Go
+to …* (chapter). Issues are also flagged inline: the offending UC ref / rule
+ref / diagram / entity turns red in its chapter.
 
 | Check | Severity |
 |---|---|
 | Use case without a reference / title | error / warning |
 | Duplicate use case or rule reference | error |
-| Use case exercises a rule that does not exist (chapter 5) | error |
+| Use case exercises a rule that does not exist (chapter 6) | error |
 | Business rule (BR-) exercised by no use case | warning |
 | Non-functional rule not linked from any use case | info |
 | Transition's *Use case* column names a use case that does not exist | error |
@@ -218,8 +283,8 @@ inline: the offending UC ref / rule ref / diagram turns red in its chapter.
 | Use case triggers no transition (coverage note) | info |
 | Use case not illustrated by any sequence diagram (coverage note) | info |
 
-Each sequence diagram carries a **use-case link** (chapter 3 card header,
-suggested from the chapter-2 refs) — the traceability anchor of the diagram
+Each sequence diagram carries a **use-case link** (chapter 4 card header,
+suggested from the chapter-3 refs) — the traceability anchor of the diagram
 checks; it round-trips through the Markdown/AsciiDoc exports
 (`**Use case:** UC-01` / `*Use case:* UC-01`).
 
@@ -245,36 +310,39 @@ diagrams, transitions grouped in a band under the use cases they trigger):
 **Export / Save / Load — Markdown & AsciiDoc**
 
 - **Markdown** and **AsciiDoc** tabs in the *Export…* dialog produce the
-  **whole specification in one file** — all six chapters:
+  **whole specification in one file** — all seven chapters:
   1. Introduction (the rich-text chapter, converted),
-  2. Use Cases — opens with a **PlantUML use case diagram** block (actors →
+  2. Data Model — a **DBML block** (`Model: <name>` + the generated DBML, no
+     tables): it renders in dbdiagram.io / Kroki and parses back losslessly,
+  3. Use Cases — opens with a **PlantUML use case diagram** block (actors →
      use cases), then each UC's field table, goal, preconditions, main-flow
      step table, postcondition, extensions table and rules exercised (the
      my-sdd use-case template),
-  3. Sequence Diagrams — per diagram: the **use-case link** (the traceability
+  4. Sequence Diagrams — per diagram: the **use-case link** (the traceability
       anchor of the diagram checks), a **PlantUML block** plus the
      **participants table** (`Name | Kind`) and **messages table**
      (`# | From | To | Type | Message`); the tables are authoritative on
      import, the PlantUML block renders and serves as a fallback for
      hand-written files,
-  4. State Machine (a PlantUML block **plus** the my-sdd transition table —
+  5. State Machine (a PlantUML block **plus** the my-sdd transition table —
      the table is authoritative on import),
-  5. Functional Rules (Rule ID | Description | Source),
-  6. Petri Model (places with their initial tokens, transitions with the
+  6. Functional Rules (Rule ID | Description | Source),
+  7. Petri Model (places with their initial tokens, transitions with the
      arc columns as **place names** — unknown names in a hand-written file
      create the place on import).
   The embedded diagrams are **derived** — the importers regenerate them from
   the use cases / diagrams / machine, so they never round-trip as stale data.
-  Chapters are located by heading *name*, so files exported before chapter 3
-  existed (state machine numbered 3) still load — and files predating
-  chapter 6 import with a Petri model derived from the machine.
+  Chapters are located by heading *name*, so files exported before a chapter
+  existed still load — files predating the data model import with an empty
+  one, files predating the Petri model import with a net derived from the
+  machine.
 - **Download** saves `<title>.md` / `<title>.adoc`; *Document JSON* stays
   available for the full-fidelity round-trip.
 - **Load…** (top bar) reads `.json`, `.md` or `.adoc` back into the editor —
   the importers parse exactly what the exporters write, so
   export → load → export is stable (round-trip tested). Node positions are
   re-laid out with *Auto layout* on import (files carry no coordinates).
-- **⭳ Import PlantUML…** (chapter 3 view bar) is the diagram-level counterpart:
+- **⭳ Import PlantUML…** (chapter 4 view bar) is the diagram-level counterpart:
   paste PlantUML or pick a `.puml` file and every `@startuml` block becomes a
   new editable diagram — with a live preview and warnings for anything the flat
   model cannot carry (fragments, notes). It shares its parser with the
@@ -284,15 +352,17 @@ diagrams, transitions grouped in a band under the use cases they trigger):
 
 **Diagram exports**
 
-- **Use case diagram** tab — PlantUML generated from chapter 2: every actor
+- **Use case diagram** tab — PlantUML generated from chapter 3: every actor
   (primary + secondary, de-duplicated) linked to each use case inside a system
   boundary (the entity name). Download as `use-case-diagram.puml`.
-- **Sequence diagrams** tab — every diagram of chapter 3 as PlantUML, one
+- **Sequence diagrams** tab — every diagram of chapter 4 as PlantUML, one
   `@startuml`/`@enduml` block per diagram. Download as `sequence-diagrams.puml`.
 - **State machine** tab — PlantUML following `my-sdd/templates/state-transition.puml`:
   `hide empty description`, `<<initial>>` / `<<final>>` stereotypes with the
   same skinparam colors, `[*]` entry/exit transitions.
 - **Mermaid** (`stateDiagram-v2`) — renders natively in Markdown on GitHub/GitLab.
+- **Data model DBML / SQL DDL** — the chapter-2 toolbar (*Export DBML*,
+  *Export DDL* with the dialect selector); see the data model workspace above.
 - **Document JSON** — the full document (all chapters + machine), reloadable via
   *Load…*.
 
@@ -300,15 +370,16 @@ diagrams, transitions grouped in a band under the use cases they trigger):
 
 ```
 src/
-├── types.ts          # domain model: DocumentModel, UseCase, SequenceDiagram, FunctionalRule, StateMachine…
+├── types.ts          # domain model: DocumentModel, DataModel, UseCase, SequenceDiagram, FunctionalRule, StateMachine…
 ├── sample.ts         # seeded order-lifecycle example (from my-sdd/examples)
 ├── store.ts          # zustand store — the document model is the single source of truth
 ├── migrate.ts        # v1 (free-HTML chapters) → structured model; v2 → v3 (diagrams) migration
-├── validation.ts     # state machine verification rules (pure functions over the model)
+├── dbml.ts           # data model ↔ DBML source + SQL DDL (via @dbml/core: parse, export, import)
+├── validation.ts     # verification rules — state machine + data model (pure functions over the model)
 ├── crosscheck.ts     # cross-chapter consistency checks (UC ↔ rules ↔ transitions ↔ diagrams)
 ├── petri.ts          # Petri-net derivation of the state machine (pure: places, bars, arcs, marking)
-├── petrianalysis.ts  # chapter 6: firing semantics + reachable-state-space analysis (pure)
-├── pnml.ts           # chapter 6: PNML 2.0 export (Renew / WoPeR / CPN Tools)
+├── petrianalysis.ts  # chapter 7: firing semantics + reachable-state-space analysis (pure)
+├── pnml.ts           # chapter 7: PNML 2.0 export (Renew / WoPeR / CPN Tools)
 ├── DocumentCheckModal.tsx # the document check — all issues grouped by chapter
 ├── coupling.ts       # coupling-map graph builder (pure: entities, wires, deterministic layout)
 ├── CouplingMap.tsx   # full-screen React Flow view of the coupling graph
@@ -318,27 +389,33 @@ src/
 ├── serialization.ts  # whole document ↔ Markdown / AsciiDoc + importers (incl. sequence diagrams)
 ├── seqimport.ts      # standalone PlantUML sequence parser ("Import PlantUML…" dialog + file fallback)
 ├── exporters.ts      # PlantUML / Mermaid generation (use case, sequence, state machine) + download
-├── plantuml.ts       # render PlantUML source to SVG via a Kroki server
+├── plantuml.ts       # render PlantUML / DBML source to SVG via a Kroki server
 ├── PlantUmlView.tsx  # shared live-rendering view (debounced Kroki, error + retry)
 ├── App.tsx           # shell: topbar, chapter sidebar, chapter routing
 ├── document/
 │   ├── ChapterEditor.tsx       # TipTap rich text (chapter 1)
-│   ├── UseCasesChapter.tsx     # structured use cases + diagram view (chapter 2)
-│   ├── SequencesChapter.tsx    # structured sequence diagrams + rendered view (chapter 3)
-│   ├── SequenceImportDialog.tsx # paste/file PlantUML → live preview → import (chapter 3)
-│   └── RulesChapter.tsx        # structured functional rules (chapter 5)
-└── statemachine/
-    ├── StateMachineWorkspace.tsx  # toolbar + canvas + bottom panel layout (machine / Petri toggle)
-    ├── Canvas.tsx                # React Flow: views derived from the model
-    ├── PetriView.tsx             # the derived Petri net — places, bars, live token, legend
-    ├── Inspector.tsx             # edit selected state / transition
-    ├── TransitionTable.tsx       # transition table + completeness matrix
-    ├── ValidationPanel.tsx       # issues list, click-to-focus
-    ├── SimulationPanel.tsx       # event-by-event walk with log
-    ├── RenderedDiagram.tsx       # live PlantUML rendering (Kroki)
-    └── ExportModal.tsx           # Markdown / AsciiDoc / PlantUML / Mermaid / JSON export
+│   ├── UseCasesChapter.tsx     # structured use cases + diagram view (chapter 3)
+│   ├── SequencesChapter.tsx    # structured sequence diagrams + rendered view (chapter 4)
+│   ├── SequenceImportDialog.tsx # paste/file PlantUML → live preview → import (chapter 4)
+│   └── RulesChapter.tsx        # structured functional rules (chapter 6)
+├── datamodel/
+│   ├── DataModelWorkspace.tsx  # toolbar + canvas + resizable panel layout (chapter 2)
+│   ├── DataModelCanvas.tsx     # React Flow: entity boxes, attribute rows, badges, relationship edges
+│   ├── DataModelInspector.tsx  # edit selected entity / attribute / relationship
+│   ├── DataModelSourcePanel.tsx # generated DBML source + live Kroki rendering
+│   └── DataModelIssuesPanel.tsx # data-model verification, click-to-focus
+├── statemachine/
+│   ├── StateMachineWorkspace.tsx  # toolbar + canvas + bottom panel layout (machine / Petri toggle)
+│   ├── Canvas.tsx                # React Flow: views derived from the model
+│   ├── PetriView.tsx             # the derived Petri net — places, bars, live token, legend
+│   ├── Inspector.tsx             # edit selected state / transition
+│   ├── TransitionTable.tsx       # transition table + completeness matrix
+│   ├── ValidationPanel.tsx       # issues list, click-to-focus
+│   ├── SimulationPanel.tsx       # event-by-event walk with log
+│   ├── RenderedDiagram.tsx       # live PlantUML rendering (Kroki)
+│   └── ExportModal.tsx           # Markdown / AsciiDoc / PlantUML / Mermaid / JSON export
 └── petrimodel/
-    ├── PetriWorkspace.tsx        # toolbar + canvas + bottom panel layout (chapter 6)
+    ├── PetriWorkspace.tsx        # toolbar + canvas + bottom panel layout (chapter 7)
     ├── PetriCanvas.tsx           # React Flow: places, bars, arcs, live marking, fire-on-click
     ├── PetriInspector.tsx        # edit selected place / transition / arcs (checkbox lists)
     ├── PetriSimPanel.tsx         # firing simulation: marking, log, undo, dead-end verdicts
@@ -352,10 +429,11 @@ Key decisions:
   editing a table row moves the edge on the canvas immediately.
 - **Model owns positions.** Dragging a node persists its position into the
   model (on drag end), so exports and reloads are stable.
-- **Verification is a pure function** (`validateMachine` + `validateCrossReferences`,
-  combined by `validateDocument`) — trivially unit testable and portable to a
-  backend later. Every issue carries its chapter, so the UI can group, navigate
-  and highlight without re-deriving anything.
+- **Verification is a pure function** (`validateDataModel` + `validateMachine`
+  + `analyzePetri` + `validateCrossReferences`, combined by `validateDocument`)
+  — trivially unit testable and portable to a backend later. Every issue
+  carries its chapter, so the UI can group, navigate and highlight without
+  re-deriving anything.
 - **No backend yet.** localStorage persistence is enough to evaluate the UX.
 
 ## Next steps (toward a real tool)

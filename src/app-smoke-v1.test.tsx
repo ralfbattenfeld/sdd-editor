@@ -53,9 +53,9 @@ describe('App smoke with a v1 document in localStorage', () => {
     const { container } = render(<App />)
     expect(container.textContent).toContain('SDD chapters')
 
-    // chapter 2 must show the migrated use case
+    // chapter 3 must show the migrated use case
     const buttons = Array.from(container.querySelectorAll('button'))
-    const usecasesButton = buttons.find(b => b.textContent?.includes('2 · Use Cases'))
+    const usecasesButton = buttons.find(b => b.textContent?.includes('3 · Use Cases'))
     expect(usecasesButton).toBeDefined()
     fireEvent.click(usecasesButton as HTMLButtonElement)
     // the UC fields are <input>s — their values are not textContent
@@ -64,8 +64,8 @@ describe('App smoke with a v1 document in localStorage', () => {
     expect(refInputs.map(i => i.value)).toEqual(['UC-01', 'UC-02'])
     expect(titles.map(i => i.value)).toEqual(['Place order', 'Cancel order'])
 
-    // chapter 5 must show the migrated rule
-    const rulesButton = buttons.find(b => b.textContent?.includes('5 · Functional Rules'))
+    // chapter 6 must show the migrated rule
+    const rulesButton = buttons.find(b => b.textContent?.includes('6 · Functional Rules'))
     fireEvent.click(rulesButton as HTMLButtonElement)
     const ruleRef = container.querySelector<HTMLInputElement>('input.rule-ref')
     expect(ruleRef?.value).toBe('BR-01')

@@ -1,0 +1,111 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { fireEvent, render } from '@testing-library/react'
+import App from '../App'
+import { useSdd } from '../store'
+import { sampleDocument } from '../sample'
+
+/**
+ * Chapter-2 workspace smoke test — the sample data model must render on the
+ * canvas (entities as boxes with attribute rows and badges), the toolbar must
+ * add entities and relationships (the FK column is created automatically),
+ * the inspector must edit the store, and the DBML / Issues tabs must show the
+ * generated source and the verification results. (React Flow renders nodes
+ * under jsdom; edges have zero dimensions there — edge construction is
+ * covered by the serialization and dbml tests.)
+ */
+
+function button(container: HTMLElement, text: string): HTMLButtonElement {
+  const found = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes(text))
+  expect(found, `button containing "${text}"`).toBeDefined()
+  return found!
+}
+
+describe('Data Model workspace (chapter 2)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    useSdd.getState().loadDoc(sampleDocument())
+  })
+
+  const openChapter2 = (container: HTMLElement) => {
+    fireEvent.click(button(container, '2 · Data Model'))
+  }
+
+  it('renders the sample model — 4 entity boxes with attribute rows and badges', () => {
+    const { container } = render(<App />)
+    openChapter2(container)
+    const view = container.querySelector('.dm-view')
+    expect(view).not.toBeNull()
+    expect(view!.querySelectorAll('.dm-entity').length).toBe(4)
+    expect(view!.textContent).toContain('customer')
+    expect(view!.textContent).toContain('order_item')
+    // one PK badge per entity (each has a single id primary key) …
+    expect(view!.querySelectorAll('.dm-entity .dm-badge-pk').length).toBe(4)
+    // … and the FK badge on the three endpoint columns of the m2o relationships
+    expect(view!.querySelectorAll('.dm-entity .dm-badge-fk').length).toBe(3)
+    expect(view!.textContent).toContain('varchar(255)')
+  })
+
+  it('adds an entity through the toolbar and edits it through the inspector', () => {
+    const { container } = render(<App />)
+    openChapter2(container)
+    fireEvent.click(button(container, '+ Entity'))
+    expect(useSdd.getState().doc.datamodel.entities).toHaveLength(5)
+    const selected = useSdd.getState().selectedEntityId
+    expect(selected).toBeTruthy()
+
+    // the inspector picked the new entity up — rename it
+    const nameInput = Array.from(container.querySelectorAll<HTMLInputElement>('aside input'))
+      .find(i => i.value === 'Entity 5')
+    expect(nameInput).toBeDefined()
+    fireEvent.change(nameInput!, { target: { value: 'shipment' } })
+    expect(useSdd.getState().doc.datamodel.entities.find(e => e.id === selected)?.name).toBe('shipment')
+  })
+
+  it('adds a relationship — the FK column is created automatically', () => {
+    const { container } = render(<App />)
+    openChapter2(container)
+    const before = useSdd.getState().doc.datamodel.relationships.length
+    fireEvent.click(button(container, '+ Relationship'))
+    const dm = useSdd.getState().doc.datamodel
+    expect(dm.relationships).toHaveLength(before + 1)
+    const rel = dm.relationships.at(-1)!
+    expect(rel.cardinality).toBe('many-to-one')
+    // the toolbar starts from the first two entities (customer, order) — the
+    // FK column lands on the many side and is named after the referenced entity
+    const from = dm.entities.find(e => e.id === rel.fromEntity)
+    expect(from?.name).toBe('customer')
+    expect(from?.attributes.some(a => a.name === 'order_id')).toBe(true)
+    // the relationship inspector is open — it offers the cardinalities
+    expect(container.textContent).toContain('many-to-one (N:1)')
+  })
+
+  it('shows the generated DBML source on the DBML tab', () => {
+    const { container } = render(<App />)
+    openChapter2(container)
+    fireEvent.click(button(container, 'DBML'))
+    const code = container.querySelector('.dm-source-code')
+    expect(code).not.toBeNull()
+    expect(code!.textContent).toContain('Table customer {')
+    expect(code!.textContent).toContain('Ref: order.customer_id > customer.id')
+  })
+
+  it('shows the verification results on the Issues tab — live on every edit', () => {
+    const { container } = render(<App />)
+    openChapter2(container)
+    fireEvent.click(button(container, 'Issues'))
+    // the sample model is consistent …
+    expect(container.textContent).toContain('No issues')
+    // … break it through the UI — add an entity (inspector tab) and clear its
+    // name — then back to the Issues tab: the issue shows up at once
+    fireEvent.click(button(container, 'Inspector'))
+    fireEvent.click(button(container, '+ Entity'))
+    const nameInput = Array.from(container.querySelectorAll<HTMLInputElement>('aside input'))
+      .find(i => i.value === 'Entity 5')
+    expect(nameInput).toBeDefined()
+    fireEvent.change(nameInput!, { target: { value: '' } })
+    fireEvent.click(button(container, 'Issues'))
+    expect(container.textContent).toContain('cannot become a table')
+    expect(container.querySelector('.issue-error')).not.toBeNull()
+    expect(container.textContent).toContain('Show')
+  })
+})

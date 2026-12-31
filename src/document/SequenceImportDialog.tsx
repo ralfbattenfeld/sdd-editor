@@ -17,7 +17,7 @@ const MAX_PREVIEW_MESSAGES = 6
 
 /**
  * "Import PlantUML…" — paste PlantUML or choose a `.puml` file; every
- * `@startuml` block becomes a new diagram of chapter 3. The parse result is
+ * `@startuml` block becomes a new diagram of chapter 4. The parse result is
  * previewed live (participants, messages, and an honest list of what could
  * not be represented — fragments, notes, …) before anything is imported.
  */
@@ -51,7 +51,7 @@ export function SequenceImportDialog({ onClose }: { onClose: () => void }) {
 
         <p className="hint">
           Paste PlantUML or choose a <code>.puml</code> file — every <code>@startuml</code> block becomes a new
-          diagram of chapter 3. Participants, messages and titles are parsed; fragments (<code>alt</code>/<code>loop</code>),
+          diagram of chapter 4. Participants, messages and titles are parsed; fragments (<code>alt</code>/<code>loop</code>),
           notes and activation bars are skipped with a note, because the editor stores a flat message list.
         </p>
 

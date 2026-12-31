@@ -1,4 +1,4 @@
-import type { DocumentModel, FunctionalRule, PetriModel, SequenceDiagram, StateMachine, UseCase } from './types'
+import type { DataModel, DocumentModel, FunctionalRule, PetriModel, SequenceDiagram, StateMachine, UseCase } from './types'
 import { derivePetriFromMachine } from './petri'
 
 /** Does this value have the full current document shape? */
@@ -14,10 +14,15 @@ export function isDocument(value: unknown): value is DocumentModel {
     && Array.isArray(doc.machine.transitions)
 }
 
+/** A fresh, empty logical data model — the starting point of chapter 2. */
+export function emptyDataModel(name = 'Data model'): DataModel {
+  return { name, entities: [], relationships: [] }
+}
+
 /**
- * v2 documents predate chapter 3 (sequence diagrams) — fill the gap in place.
- * v3 documents predate the diagram ↔ use-case link — fill that in too, so
- * stored documents keep loading while the cross-chapter checks run.
+ * v3 documents predate chapter 2 (the data model) — fill the gap in place.
+ * v2 documents predate chapter 4 (sequence diagrams) — fill that in too.
+ * Older stored documents keep loading while the checks run.
  */
 function ensureDiagrams(doc: DocumentModel): DocumentModel {
   if (!Array.isArray((doc as { diagrams?: unknown }).diagrams)) {
@@ -30,7 +35,20 @@ function ensureDiagrams(doc: DocumentModel): DocumentModel {
 }
 
 /**
- * Documents predating chapter 6 get an independent Petri model *derived from
+ * Documents predating chapter 2 get an empty data model — unlike the Petri
+ * model there is nothing to derive it from; the analyst builds it (or imports
+ * a `.dbml` / SQL file) in the chapter.
+ */
+function ensureDataModel(doc: DocumentModel): DocumentModel {
+  const datamodel = (doc as { datamodel?: DataModel }).datamodel
+  if (!datamodel || !Array.isArray(datamodel.entities) || !Array.isArray(datamodel.relationships)) {
+    doc.datamodel = emptyDataModel()
+  }
+  return doc
+}
+
+/**
+ * Documents predating chapter 7 get an independent Petri model *derived from
  * their state machine* (the standard FSM → 1-safe-net embedding) — the new
  * chapter is immediately usable, and from then on lives its own life.
  */
@@ -43,8 +61,8 @@ function ensurePetri(doc: DocumentModel): DocumentModel {
 }
 
 /**
- * Migration of documents stored under the old v1 layout, where chapters 2
- * (use cases) and 4 (rules) were free-form HTML.
+ * Migration of documents stored under the old v1 layout, where chapters 3
+ * (use cases) and 6 (rules) were free-form HTML.
  *
  * The parser is intentionally best-effort: it understands the shape the
  * sample document produces (h3 per use case with "UC-NN · Title", paragraphs
@@ -56,7 +74,8 @@ export function migrateDocument(raw: unknown): DocumentModel | null {
   if (!raw || typeof raw !== 'object') return null
   const doc = raw as Record<string, unknown>
 
-  // Already the current (v3+) shape? (v2 documents lack `diagrams` — filled in.)
+  // Already the current shape? (older documents lack `diagrams` / `datamodel`
+  // / `petri` — filled in below.)
   if (
     typeof doc.intro === 'string' &&
     Array.isArray(doc.useCases) &&
@@ -65,7 +84,7 @@ export function migrateDocument(raw: unknown): DocumentModel | null {
     typeof doc.machine === 'object' &&
     Array.isArray((doc.machine as StateMachine).states)
   ) {
-    return ensurePetri(ensureDiagrams(doc as unknown as DocumentModel))
+    return ensurePetri(ensureDataModel(ensureDiagrams(doc as unknown as DocumentModel)))
   }
 
   // v1 shape: { title, chapters: { intro, usecases, rules }, machine }
@@ -78,6 +97,7 @@ export function migrateDocument(raw: unknown): DocumentModel | null {
   return {
     title: typeof doc.title === 'string' ? doc.title : '',
     intro: chapters.intro,
+    datamodel: emptyDataModel(),
     useCases: parseUseCasesHtml(typeof chapters.usecases === 'string' ? chapters.usecases : ''),
     diagrams: [],
     rules: parseRulesHtml(typeof chapters.rules === 'string' ? chapters.rules : ''),

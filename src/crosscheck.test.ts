@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { validateCrossReferences, validateDocument } from './crosscheck'
-import { validateMachine } from './validation'
+import { validateDataModel, validateMachine } from './validation'
 import { analyzePetri } from './petrianalysis'
 import { sampleDocument } from './sample'
 import type { DocumentModel, Issue } from './types'
@@ -34,7 +34,7 @@ describe('validateCrossReferences — the seeded sample', () => {
   })
 })
 
-describe('use cases (chapter 2)', () => {
+describe('use cases (chapter 3)', () => {
   it('flags a use case without a reference', () => {
     const d = doc()
     d.useCases[0].ref = ''
@@ -78,7 +78,7 @@ describe('use cases (chapter 2)', () => {
   })
 })
 
-describe('functional rules (chapter 5)', () => {
+describe('functional rules (chapter 6)', () => {
   it('flags a business rule that no use case exercises', () => {
     const d = doc()
     d.useCases[0].ruleRefs = []
@@ -107,7 +107,7 @@ describe('functional rules (chapter 5)', () => {
   })
 })
 
-describe('state machine → use cases (chapter 4)', () => {
+describe('state machine → use cases (chapter 5)', () => {
   it('flags a transition whose Use case column names no use case', () => {
     const d = doc()
     d.machine.transitions[0].useCase = 'UC-99'
@@ -124,7 +124,7 @@ describe('state machine → use cases (chapter 4)', () => {
   })
 })
 
-describe('sequence diagrams (chapter 3)', () => {
+describe('sequence diagrams (chapter 4)', () => {
   it('flags a diagram whose use case link names no use case', () => {
     const d = doc()
     d.diagrams[0].useCase = 'UC-77'
@@ -167,10 +167,11 @@ describe('sequence diagrams (chapter 3)', () => {
 })
 
 describe('validateDocument', () => {
-  it('runs the machine checks, the petri analysis and the cross-chapter checks together', () => {
+  it('runs the data model, machine and petri checks and the cross-chapter checks together', () => {
     const d = doc()
     const combined = validateDocument(d)
     expect(codes(combined)).toEqual(codes([
+      ...validateDataModel(d.datamodel),
       ...validateMachine(d.machine),
       ...analyzePetri(d.petri),
       ...validateCrossReferences(d),

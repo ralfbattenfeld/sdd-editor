@@ -1,22 +1,26 @@
 import { useEffect, useState } from 'react'
-import { renderPlantUml } from './plantuml'
+import { renderKroki } from './plantuml'
+import type { KrokiDiagramType } from './plantuml'
 
 interface Props {
-  /** PlantUML source to render. */
+  /** Diagram source to render. */
   source: string
   /** Heading shown above the diagram. */
   title: string
   /** Alt text for the rendered image. */
   alt: string
+  /** Kroki diagram language — PlantUML by default, DBML for the data model. */
+  diagramType?: KrokiDiagramType
 }
 
 /**
- * Renders PlantUML source to an SVG via a Kroki server — live and debounced,
- * with loading / error / retry states. Shared by the state-machine Diagram
- * tab and the chapter-2 use case diagram. See src/plantuml.ts for the
- * self-hosting note (the public kroki.io is the default endpoint).
+ * Renders diagram source (PlantUML, DBML, …) to an SVG via a Kroki server —
+ * live and debounced, with loading / error / retry states. Shared by the
+ * state-machine Diagram tab, the use case diagram and the chapter-2 data
+ * model's DBML preview. See src/plantuml.ts for the self-hosting note (the
+ * public kroki.io is the default endpoint).
  */
-export function PlantUmlView({ source, title, alt }: Props) {
+export function PlantUmlView({ source, title, alt, diagramType = 'plantuml' }: Props) {
   const [svgUrl, setSvgUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -28,7 +32,7 @@ export function PlantUmlView({ source, title, alt }: Props) {
     setError(null)
     // Debounce: wait until the analyst stops editing before hitting the server.
     const timer = setTimeout(() => {
-      renderPlantUml(source, controller.signal)
+      renderKroki(diagramType, source, controller.signal)
         .then(url => setSvgUrl(prev => {
           if (prev) URL.revokeObjectURL(prev)
           return url
@@ -47,7 +51,7 @@ export function PlantUmlView({ source, title, alt }: Props) {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [source, attempt])
+  }, [source, attempt, diagramType])
 
   return (
     <div className="rendered-diagram">

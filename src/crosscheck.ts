@@ -1,17 +1,18 @@
-import { validateMachine } from './validation'
+import { validateDataModel, validateMachine } from './validation'
 import { analyzePetri } from './petrianalysis'
 import type { DocumentModel, Issue, IssueSeverity, UseCase } from './types'
 
 /**
  * Whole-document verification — runs on every edit, next to the state
- * machine checks of validation.ts.
+ * machine and data model checks of validation.ts.
  *
- * The state machine is verified *within itself* (initial state, dead ends,
- * reachability, …); this module verifies *between* the chapters, so the
- * definitions of use cases, sequence diagrams, the state machine and the
- * functional rules stay consistent with each other:
+ * The state machine, the Petri model and the data model are verified
+ * *within themselves* (initial state, dead ends, reachability, …); this
+ * module verifies *between* the chapters, so the definitions of use cases,
+ * sequence diagrams, the state machine and the functional rules stay
+ * consistent with each other:
  *
- *  - use cases: unique refs, every `rules exercised` ref exists in chapter 5;
+ *  - use cases: unique refs, every `rules exercised` ref exists in chapter 6;
  *  - functional rules: unique refs, every business rule (BR-) is exercised by
  *    at least one use case (other prefixes, e.g. NFR-, are review notes);
  *  - state machine: every transition's *Use case* column names a real UC
@@ -23,6 +24,9 @@ import type { DocumentModel, Issue, IssueSeverity, UseCase } from './types'
  *    (the net-internal analysis lives in petrianalysis.ts);
  *  - coverage notes (info): use cases that trigger no transition and use
  *    cases that no sequence diagram illustrates.
+ *
+ * The data model (chapter 2) carries no cross-chapter links in v1 — its
+ * within-chapter verification lives in validation.ts.
  */
 export function validateCrossReferences(doc: DocumentModel): Issue[] {
   const issues: Issue[] = []
@@ -40,7 +44,7 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
   const ucRefs = new Set(useCases.map(uc => uc.ref.trim()).filter(Boolean))
   const ruleRefs = new Set(rules.map(r => r.ref.trim()).filter(Boolean))
 
-  // --- use cases (chapter 2) ------------------------------------------------
+  // --- use cases (chapter 3) ------------------------------------------------
   const seenUcRefs = new Map<string, UseCase[]>()
   for (const uc of useCases) {
     const ref = uc.ref.trim()
@@ -57,7 +61,7 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
       const clean = ruleRef.trim()
       if (clean && !ruleRefs.has(clean)) {
         push('error', 'uc-unknown-rule', 'usecases',
-          `${ref || 'This use case'} exercises rule "${clean}" — no such functional rule exists (chapter 5).`, [uc.id])
+          `${ref || 'This use case'} exercises rule "${clean}" — no such functional rule exists (chapter 6).`, [uc.id])
       }
     }
   }
@@ -69,7 +73,7 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
     }
   }
 
-  // --- functional rules (chapter 5) ------------------------------------------
+  // --- functional rules (chapter 6) ------------------------------------------
   const exercisedBy = new Map<string, number>()
   for (const uc of useCases) {
     for (const ruleRef of uc.ruleRefs) {
@@ -97,33 +101,33 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
       const severity: IssueSeverity = /^BR-/i.test(ref) ? 'warning' : 'info'
       push(severity, 'rule-not-exercised', 'rules',
         /^BR-/i.test(ref)
-          ? `${ref} is exercised by no use case — link it from chapter 2 ("rules exercised") or remove it.`
+          ? `${ref} is exercised by no use case — link it from chapter 3 ("rules exercised") or remove it.`
           : `${ref} is not linked from any use case — non-functional requirements may constrain the whole spec; consider stating where.`,
         [rule.id])
     }
   }
 
-  // --- state machine → use cases (chapter 4 traceability column) -------------
+  // --- state machine → use cases (chapter 5 traceability column) -------------
   for (const t of machine.transitions) {
     const ref = t.useCase.trim()
     if (ref && !ucRefs.has(ref)) {
       push('error', 'transition-unknown-uc', 'statemachine',
-        `Transition "${t.trigger.trim() || t.id}" references use case "${ref}" — no such use case exists (chapter 2).`,
+        `Transition "${t.trigger.trim() || t.id}" references use case "${ref}" — no such use case exists (chapter 3).`,
         [], [t.id])
     }
   }
 
-  // --- petri model → use cases (chapter 6 traceability column) ---------------
+  // --- petri model → use cases (chapter 7 traceability column) ---------------
   for (const t of doc.petri.transitions) {
     const ref = t.useCase.trim()
     if (ref && !ucRefs.has(ref)) {
       push('error', 'petri-unknown-uc', 'petri',
-        `Petri transition "${t.name.trim() || t.id}" references use case "${ref}" — no such use case exists (chapter 2).`,
+        `Petri transition "${t.name.trim() || t.id}" references use case "${ref}" — no such use case exists (chapter 3).`,
         [t.id])
     }
   }
 
-  // --- sequence diagrams (chapter 3) ------------------------------------------
+  // --- sequence diagrams (chapter 4) ------------------------------------------
   const linkedUcs = new Set<string>()
   for (const diagram of diagrams) {
     const name = `"${diagram.title.trim() || '(untitled)'}"`
@@ -136,7 +140,7 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
       linkedUc = useCases.find(uc => uc.ref.trim() === ref)
       if (!linkedUc) {
         push('error', 'diagram-unknown-uc', 'sequences',
-          `Sequence diagram ${name} references use case "${ref}" — no such use case exists (chapter 2).`, [diagram.id])
+          `Sequence diagram ${name} references use case "${ref}" — no such use case exists (chapter 3).`, [diagram.id])
       }
     }
 
@@ -188,10 +192,15 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
 }
 
 /**
- * The document's full verification: state machine internals (canvas-focusable),
- * the Petri model's net analysis (chapter 6) and the cross-chapter checks.
- * Runs on every edit.
+ * The document's full verification: state machine internals, the data model
+ * (chapter 2) and the Petri model's net analysis (chapter 7) — all
+ * canvas-focusable — plus the cross-chapter checks. Runs on every edit.
  */
 export function validateDocument(doc: DocumentModel): Issue[] {
-  return [...validateMachine(doc.machine), ...analyzePetri(doc.petri), ...validateCrossReferences(doc)]
+  return [
+    ...validateDataModel(doc.datamodel),
+    ...validateMachine(doc.machine),
+    ...analyzePetri(doc.petri),
+    ...validateCrossReferences(doc),
+  ]
 }

@@ -3,6 +3,7 @@ import type { ChapterId, Issue } from './types'
 
 const CHAPTER_LABEL: Record<ChapterId, string> = {
   intro: 'Introduction',
+  datamodel: 'Data Model',
   usecases: 'Use Cases',
   sequences: 'Sequence Diagrams',
   statemachine: 'State Machine',
@@ -11,23 +12,26 @@ const CHAPTER_LABEL: Record<ChapterId, string> = {
 }
 
 /** Display order of the chapters; the introduction never carries issues. */
-const CHAPTER_ORDER: ChapterId[] = ['usecases', 'sequences', 'statemachine', 'rules', 'petri']
+const CHAPTER_ORDER: ChapterId[] = ['datamodel', 'usecases', 'sequences', 'statemachine', 'rules', 'petri']
 const SEVERITY_ORDER: Issue['severity'][] = ['error', 'warning', 'info']
 const SEVERITY_LABEL: Record<Issue['severity'], string> = { error: 'Error', warning: 'Warning', info: 'Info' }
 
 /** Issues that can focus their element: machine issues carry state/transition
- *  ids, Petri issues the place/transition ids of chapter 6. */
+ *  ids, Petri issues the place/transition ids of chapter 7, data-model issues
+ *  the entity/attribute/relationship ids of chapter 2. */
 function isFocusable(issue: Issue): boolean {
   return issue.stateIds.length > 0
     || issue.transitionIds.length > 0
     || (issue.chapter === 'petri' && (issue.targetIds?.length ?? 0) > 0)
+    || (issue.chapter === 'datamodel' && (issue.targetIds?.length ?? 0) > 0)
 }
 
 /**
  * The document check — every verification result of the whole document
- * (state machine internals + cross-chapter consistency), grouped by chapter.
- * Opened from the top-bar issue summary; "Show" jumps to the offending
- * element on the canvas, "Go to …" to the chapter that has to change.
+ * (data model, state machine and Petri model internals + cross-chapter
+ * consistency), grouped by chapter. Opened from the top-bar issue summary;
+ * "Show" jumps to the offending element on the canvas, "Go to …" to the
+ * chapter that has to change.
  */
 export function DocumentCheckModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const issues = useSdd(s => s.issues)
@@ -52,8 +56,9 @@ export function DocumentCheckModal({ open, onClose }: { open: boolean; onClose: 
           <button onClick={onClose} aria-label="Close">✕</button>
         </div>
         <p className="hint">
-          The state machine is verified within itself, the Petri model is verified by a reachable-state-space
-          analysis (deadlocks, joins, conflicts), and every chapter is verified <em>against the others</em>:
+          The data model is verified within itself (names, keys, relationship endpoints), the state machine
+          within itself, the Petri model by a reachable-state-space analysis (deadlocks, joins, conflicts),
+          and every chapter is verified <em>against the others</em>:
           use cases ↔ business rules, transition ↔ use case refs, sequence diagrams ↔ use cases and their primary
           actor. Results update live with every edit.
         </p>

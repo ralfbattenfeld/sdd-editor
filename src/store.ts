@@ -1,11 +1,12 @@
 import { create } from 'zustand'
 import { START_ID } from './types'
 import type {
-  ChapterId, DocumentModel, FunctionalRule, Issue, PetriModel, PetriPlace,
+  ChapterId, DataModel, DataModelAttribute, DataModelCardinality, DataModelEntity,
+  DataModelRelationship, DocumentModel, FunctionalRule, Issue, PetriModel, PetriPlace,
   PetriTransition, SeqMessage, SeqParticipant, SequenceDiagram, SimLogEntry,
   SmState, SmTransition, StateMachine, UseCase,
 } from './types'
-import { isDocument, migrateDocument } from './migrate'
+import { emptyDataModel, isDocument, migrateDocument } from './migrate'
 import { sampleDocument } from './sample'
 import { validateDocument } from './crosscheck'
 import { derivePetriFromMachine } from './petri'
@@ -19,6 +20,16 @@ let counter = 0
 export function uid(prefix: string): string {
   counter += 1
   return `${prefix}-${Date.now().toString(36)}-${counter}`
+}
+
+/** Grid slot of the data-model canvas — entities are laid out 3 per row. */
+function dataModelGridPos(index: number): { x: number; y: number } {
+  return { x: 60 + (index % 3) * 380, y: 60 + Math.floor(index / 3) * 320 }
+}
+
+/** `Order Item` → `order_item` — the FK column naming convention. */
+function snakeCase(name: string): string {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
 }
 
 /** Next free reference of the form PREFIX-NN, e.g. UC-04 / BR-03. */
@@ -47,13 +58,15 @@ function loadInitialDoc(): DocumentModel {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       // migrateDocument understands both the current shape and older v1
-      // documents (chapters 2/4 as free HTML) — nothing is lost.
+      // documents (chapters 3/6 as free HTML) — nothing is lost.
       const migrated = migrateDocument(JSON.parse(raw))
       if (isDocument(migrated)) {
-        // belt and braces: isDocument does not check chapter 6 — a document
-        // that slipped through without a Petri model gets the derivation
-        // here, so no page can ever meet an undefined net.
+        // belt and braces: isDocument does not check the new chapters — a
+        // document that slipped through without a Petri model gets the
+        // derivation, one without a data model gets the empty model, so no
+        // page can ever meet an undefined chapter.
         if (!migrated.petri) migrated.petri = derivePetriFromMachine(migrated.machine)
+        if (!migrated.datamodel) migrated.datamodel = emptyDataModel()
         return migrated
       }
     }
@@ -84,7 +97,7 @@ export interface SimState {
 const IDLE_SIM: SimState = { running: false, currentStateId: null, lastTransitionId: null, log: [] }
 
 /**
- * Runtime state of the Petri firing simulation (chapter 6) — the current
+ * Runtime state of the Petri firing simulation (chapter 7) — the current
  * marking plus the firing history for Undo. Not part of the document model.
  */
 export interface PetriSimState {
@@ -168,7 +181,7 @@ export interface SddStore {
   simUndo(): void
   stopSimulation(): void
 
-  // --- chapter 6: the independent Petri model -------------------------------
+  // --- chapter 7: the independent Petri model -------------------------------
   selectedPetriPlaceId: string | null
   selectedPetriTransitionId: string | null
   petriSim: PetriSimState
@@ -192,6 +205,32 @@ export interface SddStore {
   petriSimUndo(): void
   stopPetriSim(): void
 
+  // --- chapter 2: the logical data model ------------------------------------
+  selectedEntityId: string | null
+  selectedRelationshipId: string | null
+
+  setDatamodelName(name: string): void
+  selectEntity(id: string | null): void
+  selectRelationship(id: string | null): void
+  addEntity(): void
+  updateEntity(id: string, patch: Partial<Omit<DataModelEntity, 'id' | 'position' | 'attributes'>>): void
+  removeEntity(id: string): void
+  setEntityPosition(id: string, position: { x: number; y: number }): void
+  addAttribute(entityId: string): void
+  updateAttribute(attrId: string, patch: Partial<Omit<DataModelAttribute, 'id'>>): void
+  removeAttribute(attrId: string): void
+  /**
+   * Connect two entities. The FK column lands on the many side (the second
+   * endpoint for one-to-one) — reusing an existing `<entity>_id` attribute or
+   * creating it when the entity has none yet.
+   */
+  addRelationship(fromEntityId?: string, toEntityId?: string, cardinality?: DataModelCardinality): void
+  updateRelationship(id: string, patch: Partial<Omit<DataModelRelationship, 'id'>>): void
+  removeRelationship(id: string): void
+  autoLayoutDataModel(): void
+  /** Replace the whole model — the "Import DBML / SQL…" path. */
+  replaceDataModel(model: DataModel): void
+
   focusIssue(issue: Issue): void
   loadDoc(doc: DocumentModel): void
   resetSample(): void
@@ -209,14 +248,18 @@ export const useSdd = create<SddStore>()((set, get) => {
   const withMachine = (fn: (m: StateMachine) => StateMachine) => {
     commit({ ...get().doc, machine: fn(get().doc.machine) })
   }
-  /** Convenience: apply a function to one sequence diagram of chapter 3. */
+  /** Convenience: apply a function to one sequence diagram of chapter 4. */
   const withDiagram = (diagramId: string, fn: (d: SequenceDiagram) => SequenceDiagram) => {
     commit({
       ...get().doc,
       diagrams: get().doc.diagrams.map(d => (d.id === diagramId ? fn(d) : d)),
     })
   }
-  /** Convenience: apply a function to the Petri model of chapter 6. */
+  /** Convenience: apply a function to the data model of chapter 2. */
+  const withDataModel = (fn: (dm: DataModel) => DataModel) => {
+    commit({ ...get().doc, datamodel: fn(get().doc.datamodel) })
+  }
+  /** Convenience: apply a function to the Petri model of chapter 7. */
   const withPetri = (fn: (p: PetriModel) => PetriModel) => {
     commit({ ...get().doc, petri: fn(get().doc.petri) })
   }
@@ -230,6 +273,8 @@ export const useSdd = create<SddStore>()((set, get) => {
     selectedPetriPlaceId: null,
     selectedPetriTransitionId: null,
     petriSim: IDLE_PETRI_SIM,
+    selectedEntityId: null,
+    selectedRelationshipId: null,
     issues: validateDocument(initialDoc),
     focus: null,
     exportOpen: false,
@@ -554,7 +599,7 @@ export const useSdd = create<SddStore>()((set, get) => {
 
     stopSimulation: () => set({ sim: IDLE_SIM }),
 
-    // --- chapter 6: the independent Petri model -------------------------------
+    // --- chapter 7: the independent Petri model -------------------------------
 
     setPetriName: name => withPetri(p => ({ ...p, name })),
 
@@ -697,6 +742,182 @@ export const useSdd = create<SddStore>()((set, get) => {
       set({ selectedPetriPlaceId: null, selectedPetriTransitionId: null, petriSim: IDLE_PETRI_SIM })
     },
 
+    // --- chapter 2: the logical data model ------------------------------------
+
+    setDatamodelName: name => withDataModel(dm => ({ ...dm, name })),
+
+    selectEntity: id => set(s => ({
+      selectedEntityId: id,
+      selectedRelationshipId: id ? null : s.selectedRelationshipId,
+    })),
+
+    selectRelationship: id => set(s => ({
+      selectedRelationshipId: id,
+      selectedEntityId: id ? null : s.selectedEntityId,
+    })),
+
+    addEntity: () => {
+      const index = get().doc.datamodel.entities.length
+      const entity: DataModelEntity = {
+        id: uid('ent'),
+        name: `Entity ${index + 1}`,
+        note: '',
+        attributes: [{ id: uid('attr'), name: 'id', type: 'integer', pk: true, notNull: false, unique: false, increment: false, default: '', note: '' }],
+        position: dataModelGridPos(index),
+      }
+      withDataModel(dm => ({ ...dm, entities: [...dm.entities, entity] }))
+      set({ selectedEntityId: entity.id, selectedRelationshipId: null })
+    },
+
+    updateEntity: (id, patch) =>
+      withDataModel(dm => ({
+        ...dm,
+        entities: dm.entities.map(e => (e.id === id ? { ...e, ...patch } : e)),
+      })),
+
+    // Removing an entity also removes its attributes and every relationship
+    // it touches — no dangling references.
+    removeEntity: id => {
+      withDataModel(dm => ({
+        ...dm,
+        entities: dm.entities.filter(e => e.id !== id),
+        relationships: dm.relationships.filter(r => r.fromEntity !== id && r.toEntity !== id),
+      }))
+      set(s => ({ selectedEntityId: s.selectedEntityId === id ? null : s.selectedEntityId }))
+    },
+
+    setEntityPosition: (id, position) =>
+      withDataModel(dm => ({
+        ...dm,
+        entities: dm.entities.map(e => (e.id === id ? { ...e, position } : e)),
+      })),
+
+    addAttribute: entityId =>
+      withDataModel(dm => ({
+        ...dm,
+        entities: dm.entities.map(e => {
+          if (e.id !== entityId) return e
+          const attribute: DataModelAttribute = {
+            id: uid('attr'),
+            name: `Attribute ${e.attributes.length + 1}`,
+            type: 'string',
+            pk: false, notNull: false, unique: false, increment: false,
+            default: '', note: '',
+          }
+          return { ...e, attributes: [...e.attributes, attribute] }
+        }),
+      })),
+
+    updateAttribute: (attrId, patch) =>
+      withDataModel(dm => ({
+        ...dm,
+        entities: dm.entities.map(e => ({
+          ...e,
+          attributes: e.attributes.map(a => (a.id === attrId ? { ...a, ...patch } : a)),
+        })),
+      })),
+
+    // Relationships that use the attribute die with it.
+    removeAttribute: attrId =>
+      withDataModel(dm => ({
+        ...dm,
+        entities: dm.entities.map(e => ({ ...e, attributes: e.attributes.filter(a => a.id !== attrId) })),
+        relationships: dm.relationships.filter(r => r.fromAttr !== attrId && r.toAttr !== attrId),
+      })),
+
+    addRelationship: (fromEntityId, toEntityId, cardinality = 'many-to-one') => {
+      const dm = get().doc.datamodel
+      const from = dm.entities.find(e => e.id === fromEntityId) ?? dm.entities[0]
+      const to = dm.entities.find(e => e.id === toEntityId) ?? dm.entities.find(e => e.id !== from?.id)
+      if (!from || !to) return // a relationship needs two entities
+
+      const pkOf = (e: DataModelEntity) => e.attributes.find(a => a.pk)?.id ?? e.attributes[0]?.id ?? ''
+      let fromAttr = ''
+      let toAttr = ''
+      let newAttr: DataModelAttribute | null = null
+      let newAttrEntity: DataModelEntity | null = null
+
+      if (cardinality === 'many-to-many') {
+        // No FK column — the ref connects the two primary keys; a physical
+        // design realizes the relationship through a junction table.
+        fromAttr = pkOf(from)
+        toAttr = pkOf(to)
+      } else {
+        // The FK column lives on the many side; one-to-one puts it on the
+        // second endpoint (the DBML convention). Reuse an existing
+        // `<entity>_id` column, or create one typed like the referenced key.
+        const fkEntity = cardinality === 'many-to-one' ? from : to
+        const keyEntity = fkEntity.id === from.id ? to : from
+        const slug = snakeCase(keyEntity.name) || 'ref'
+        let fk = fkEntity.attributes.find(a => a.name.toLowerCase() === `${slug}_id`)
+        if (!fk) {
+          fk = {
+            id: uid('attr'),
+            name: `${slug}_id`,
+            type: keyEntity.attributes.find(a => a.pk)?.type ?? 'integer',
+            pk: false, notNull: false, unique: false, increment: false,
+            default: '', note: '',
+          }
+          newAttr = fk
+          newAttrEntity = fkEntity
+        }
+        fromAttr = fkEntity.id === from.id ? fk.id : pkOf(from)
+        toAttr = fkEntity.id === to.id ? fk.id : pkOf(to)
+      }
+
+      const relationship: DataModelRelationship = { id: uid('rel'), fromEntity: from.id, fromAttr, toEntity: to.id, toAttr, cardinality }
+      withDataModel(m => ({
+        ...m,
+        entities: newAttr && newAttrEntity
+          ? m.entities.map(e => (e.id === newAttrEntity!.id ? { ...e, attributes: [...e.attributes, newAttr!] } : e))
+          : m.entities,
+        relationships: [...m.relationships, relationship],
+      }))
+      set({ selectedRelationshipId: relationship.id, selectedEntityId: null })
+    },
+
+    updateRelationship: (id, patch) =>
+      withDataModel(m => ({
+        ...m,
+        relationships: m.relationships.map(rel => {
+          if (rel.id !== id) return rel
+          const next = { ...rel, ...patch }
+          // An endpoint entity change re-picks that side's attribute (primary
+          // key when there is one) — the ref must stay column-accurate.
+          const pick = (entityId: string, previous: string, changed: boolean): string => {
+            if (!changed) return previous
+            const entity = m.entities.find(e => e.id === entityId)
+            if (!entity) return ''
+            return entity.attributes.find(a => a.pk)?.id ?? entity.attributes[0]?.id ?? ''
+          }
+          next.fromAttr = pick(next.fromEntity, rel.fromAttr, patch.fromEntity !== undefined && patch.fromEntity !== rel.fromEntity)
+          next.toAttr = pick(next.toEntity, rel.toAttr, patch.toEntity !== undefined && patch.toEntity !== rel.toEntity)
+          return next
+        }),
+      })),
+
+    removeRelationship: id => {
+      withDataModel(m => ({ ...m, relationships: m.relationships.filter(r => r.id !== id) }))
+      set(s => ({ selectedRelationshipId: s.selectedRelationshipId === id ? null : s.selectedRelationshipId }))
+    },
+
+    autoLayoutDataModel: () =>
+      withDataModel(dm => ({
+        ...dm,
+        entities: dm.entities.map((e, i) => ({ ...e, position: dataModelGridPos(i) })),
+      })),
+
+    replaceDataModel: model => {
+      // Parsed files carry no positions — lay the entities out on the grid.
+      const unpositioned = model.entities.length > 0
+        && model.entities.every(e => e.position.x === 0 && e.position.y === 0)
+      const next = unpositioned
+        ? { ...model, entities: model.entities.map((e, i) => ({ ...e, position: dataModelGridPos(i) })) }
+        : model
+      commit({ ...get().doc, datamodel: next })
+      set({ selectedEntityId: null, selectedRelationshipId: null })
+    },
+
     focusIssue: issue => {
       if (issue.stateIds.length > 0) {
         const id = issue.stateIds[0]
@@ -705,7 +926,7 @@ export const useSdd = create<SddStore>()((set, get) => {
         const id = issue.transitionIds[0]
         set({ selectedTransitionId: id, selectedStateId: null, focus: { kind: 'transition', id, ts: Date.now() } })
       } else if (issue.chapter === 'petri' && (issue.targetIds?.length ?? 0) > 0) {
-        // Petri issues target place/transition ids of chapter 6 — pick the
+        // Petri issues target place/transition ids of chapter 7 — pick the
         // first one that still exists and select it on the Petri canvas.
         const petri = get().doc.petri
         const targetIds = issue.targetIds ?? []
@@ -713,6 +934,20 @@ export const useSdd = create<SddStore>()((set, get) => {
         const transitionId = targetIds.find(id => petri.transitions.some(t => t.id === id))
         if (placeId) set({ selectedPetriPlaceId: placeId, selectedPetriTransitionId: null })
         else if (transitionId) set({ selectedPetriTransitionId: transitionId, selectedPetriPlaceId: null })
+      } else if (issue.chapter === 'datamodel' && (issue.targetIds?.length ?? 0) > 0) {
+        // Data-model issues target entity / attribute / relationship ids —
+        // an attribute selects its owning entity (the canvas colors the box).
+        const dm = get().doc.datamodel
+        const targetIds = issue.targetIds ?? []
+        const entityId = targetIds.find(id => dm.entities.some(e => e.id === id))
+        const relationshipId = targetIds.find(id => dm.relationships.some(r => r.id === id))
+        const attrId = targetIds.find(id => dm.entities.some(e => e.attributes.some(a => a.id === id)))
+        if (entityId) set({ selectedEntityId: entityId, selectedRelationshipId: null })
+        else if (relationshipId) set({ selectedRelationshipId: relationshipId, selectedEntityId: null })
+        else if (attrId) {
+          const owner = dm.entities.find(e => e.attributes.some(a => a.id === attrId))
+          if (owner) set({ selectedEntityId: owner.id, selectedRelationshipId: null })
+        }
       }
     },
 
@@ -721,6 +956,7 @@ export const useSdd = create<SddStore>()((set, get) => {
       set({
         selectedStateId: null, selectedTransitionId: null, focus: null,
         selectedPetriPlaceId: null, selectedPetriTransitionId: null, petriSim: IDLE_PETRI_SIM,
+        selectedEntityId: null, selectedRelationshipId: null,
       })
     },
 
@@ -729,6 +965,7 @@ export const useSdd = create<SddStore>()((set, get) => {
       set({
         selectedStateId: null, selectedTransitionId: null, focus: null,
         selectedPetriPlaceId: null, selectedPetriTransitionId: null, petriSim: IDLE_PETRI_SIM,
+        selectedEntityId: null, selectedRelationshipId: null,
       })
     },
   }

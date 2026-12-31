@@ -3,7 +3,7 @@ import { defaultStartStateId } from './simulation'
 import type { PetriModel, StateMachine } from './types'
 
 /**
- * The Petri view of chapter 4 — a state machine *is* a 1-safe Petri net, so
+ * The Petri view of chapter 5 — a state machine *is* a 1-safe Petri net, so
  * the net is derived from the machine, never stored beside it:
  *
  *   state        → place  (circle; the double ring marks final states)
@@ -162,7 +162,7 @@ export function buildPetriNet(m: StateMachine): PetriNet {
 }
 
 /**
- * Derive an independent Petri model (chapter 6) from a state machine — the
+ * Derive an independent Petri model (chapter 7) from a state machine — the
  * standard embedding of a finite state machine into 1-safe Petri nets:
  *
  *   state       → place (initial states carry one token)
@@ -170,7 +170,7 @@ export function buildPetriNet(m: StateMachine): PetriNet {
  *   entry ([*]) → dropped: its effect *is* the initial marking
  *
  * Used to seed the chapter for documents that predate it (migration), for
- * the sample, and for files exported before chapter 6 existed. The result is
+ * the sample, and for files exported before chapter 7 existed. The result is
  * a normal, fully editable model — afterwards the two chapters live their
  * own lives (the Petri model can express concurrency the FSM cannot).
  */
@@ -227,7 +227,7 @@ export function deriveTransitionPositions(net: PetriModel): Record<string, { x: 
         y: centres.reduce((sum, c) => sum + c.y, 0) / centres.length,
       }
       // Self-loop (every connected place is the same one): the bar would sit
-      // inside the circle — move it to the right, like chapter 4's view does.
+      // inside the circle — move it to the right, like chapter 5's view does.
       const allSame = [...t.input, ...t.output].every(id => id === t.input[0]) && t.input.length > 0
       if (allSame) centre.x += SIDE_OFFSET
     } else {

@@ -75,7 +75,7 @@ export function toMermaid(m: StateMachine): string {
 }
 
 /**
- * PlantUML **use case** diagram generated from chapter 2: every actor
+ * PlantUML **use case** diagram generated from chapter 3: every actor
  * (primary + secondary, de-duplicated) on the left, one use-case ellipse per
  * UC inside a system boundary (the entity name), linked actor → use case.
  *

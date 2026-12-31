@@ -1,7 +1,7 @@
 import { useSdd } from '../store'
 
 /**
- * Chapter 5 — structured functional rules, aligned with the my-sdd Business
+ * Chapter 6 — structured functional rules, aligned with the my-sdd Business
  * Rules table (rule ID | description | source). The ref accepts any
  * BR-/NFR- reference so non-functional requirements live here too.
  */
@@ -14,11 +14,11 @@ export function RulesChapter() {
   const useCases = useSdd(s => s.doc.useCases)
   const issues = useSdd(s => s.issues)
 
-  // Cross-chapter verification results about chapter 5 (errors/warnings only —
+  // Cross-chapter verification results about chapter 6 (errors/warnings only —
   // info notes live in the document check, top bar).
   const ruleIssues = issues.filter(i => i.severity !== 'info' && i.chapter === 'rules')
 
-  // Which use cases exercise each rule — derived from chapter 2.
+  // Which use cases exercise each rule — derived from chapter 3.
   const exercisedBy = (ref: string): string[] =>
     useCases
       .filter(uc => uc.ruleRefs.some(r => r.trim().toUpperCase() === ref.trim().toUpperCase()))
@@ -100,7 +100,7 @@ export function RulesChapter() {
       <button className="primary add-block" onClick={addRule}>+ Add rule</button>
 
       <p className="hint">
-        The <strong>Exercised by</strong> column is derived from chapter 2 — add a rule reference
+        The <strong>Exercised by</strong> column is derived from chapter 3 — add a rule reference
         to a use case and it shows up here.
       </p>
     </div>

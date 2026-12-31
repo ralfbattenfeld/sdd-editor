@@ -3,11 +3,14 @@ import type { DocumentModel, PetriModel } from './types'
 
 /**
  * Sample document seeded from `my-sdd/examples/order-lifecycle.md` —
- * the worked example of the functional-spec template. Chapters 2, 3 and 5 are
- * structured (use cases, sequence diagrams, business rules); the UC/BR
- * references tie them to the state machine's transition columns. Chapter 6's
- * Petri model is derived from the machine (the standard embedding) — it shows
- * the same lifecycle in token-flow notation, conflicts included.
+ * the worked example of the functional-spec template. Chapter 2 carries the
+ * logical data model of the webshop (Customer / Order / OrderItem / Product —
+ * the ids follow the sequential scheme the importers assign, so export →
+ * import stays deep-equal); chapters 3, 4 and 6 are structured (use cases,
+ * sequence diagrams, business rules); the UC/BR references tie them to the
+ * state machine's transition columns. Chapter 7's Petri model is derived from
+ * the machine (the standard embedding) — it shows the same lifecycle in
+ * token-flow notation, conflicts included.
  */
 export function sampleDocument(): DocumentModel {
   const doc: Omit<DocumentModel, 'petri'> = {
@@ -35,6 +38,64 @@ trigger each event.</p>
   <li><strong>Payment Service</strong> (system) — confirms or declines payment</li>
 </ul>
 `.trim(),
+    datamodel: {
+      name: 'Order lifecycle (data)',
+      entities: [
+        {
+          id: 'ent-01',
+          name: 'customer',
+          note: 'The buyer of the webshop',
+          position: { x: 60, y: 60 },
+          attributes: [
+            { id: 'attr-01', name: 'id', type: 'integer', pk: true, notNull: false, unique: false, increment: true, default: '', note: '' },
+            { id: 'attr-02', name: 'name', type: 'varchar(120)', pk: false, notNull: true, unique: false, increment: false, default: '', note: '' },
+            { id: 'attr-03', name: 'email', type: 'varchar(255)', pk: false, notNull: true, unique: true, increment: false, default: '', note: '' },
+          ],
+        },
+        {
+          id: 'ent-02',
+          name: 'order',
+          note: 'The order header — one row per checkout',
+          position: { x: 440, y: 60 },
+          attributes: [
+            { id: 'attr-04', name: 'id', type: 'integer', pk: true, notNull: false, unique: false, increment: true, default: '', note: '' },
+            { id: 'attr-05', name: 'customer_id', type: 'integer', pk: false, notNull: true, unique: false, increment: false, default: '', note: '' },
+            { id: 'attr-06', name: 'status', type: 'varchar(20)', pk: false, notNull: true, unique: false, increment: false, default: "'created'", note: '' },
+            { id: 'attr-07', name: 'placed_at', type: 'timestamp', pk: false, notNull: false, unique: false, increment: false, default: '', note: '' },
+          ],
+        },
+        {
+          id: 'ent-03',
+          name: 'order_item',
+          note: 'One ordered product line',
+          position: { x: 820, y: 60 },
+          attributes: [
+            { id: 'attr-08', name: 'id', type: 'integer', pk: true, notNull: false, unique: false, increment: true, default: '', note: '' },
+            { id: 'attr-09', name: 'order_id', type: 'integer', pk: false, notNull: true, unique: false, increment: false, default: '', note: '' },
+            { id: 'attr-10', name: 'product_id', type: 'integer', pk: false, notNull: true, unique: false, increment: false, default: '', note: '' },
+            { id: 'attr-11', name: 'quantity', type: 'integer', pk: false, notNull: true, unique: false, increment: false, default: '1', note: '' },
+            { id: 'attr-12', name: 'unit_price', type: 'decimal(10,2)', pk: false, notNull: true, unique: false, increment: false, default: '', note: '' },
+          ],
+        },
+        {
+          id: 'ent-04',
+          name: 'product',
+          note: 'The webshop catalogue',
+          position: { x: 60, y: 380 },
+          attributes: [
+            { id: 'attr-13', name: 'id', type: 'integer', pk: true, notNull: false, unique: false, increment: true, default: '', note: '' },
+            { id: 'attr-14', name: 'name', type: 'varchar(160)', pk: false, notNull: true, unique: false, increment: false, default: '', note: '' },
+            { id: 'attr-15', name: 'sku', type: 'varchar(40)', pk: false, notNull: true, unique: true, increment: false, default: '', note: '' },
+            { id: 'attr-16', name: 'stock', type: 'integer', pk: false, notNull: true, unique: false, increment: false, default: '0', note: '' },
+          ],
+        },
+      ],
+      relationships: [
+        { id: 'rel-01', fromEntity: 'ent-02', fromAttr: 'attr-05', toEntity: 'ent-01', toAttr: 'attr-01', cardinality: 'many-to-one' },
+        { id: 'rel-02', fromEntity: 'ent-03', fromAttr: 'attr-09', toEntity: 'ent-02', toAttr: 'attr-04', cardinality: 'many-to-one' },
+        { id: 'rel-03', fromEntity: 'ent-03', fromAttr: 'attr-10', toEntity: 'ent-04', toAttr: 'attr-13', cardinality: 'many-to-one' },
+      ],
+    },
     useCases: [
       {
         id: 'uc-01',
@@ -158,7 +219,7 @@ trigger each event.</p>
       ],
     },
   }
-  // Chapter 6: derive the Petri model from the machine — the standard
+  // Chapter 7: derive the Petri model from the machine — the standard
   // FSM → 1-safe-net embedding — with ids remapped to the sequential scheme
   // the file importers assign, so export → import stays deep-equal.
   return { ...doc, petri: stablePetriIds(derivePetriFromMachine(doc.machine)) }

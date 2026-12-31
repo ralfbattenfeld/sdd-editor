@@ -5,11 +5,11 @@ import { PlantUmlView } from '../PlantUmlView'
 import type { FlowExtension, FlowStep, UseCase } from '../types'
 
 /**
- * Chapter 2 — structured use cases, aligned with my-sdd/templates/use-case.md:
+ * Chapter 3 — structured use cases, aligned with my-sdd/templates/use-case.md:
  * UC ID, actors, goal, preconditions, main-flow step table, postcondition,
  * extensions and the business rules exercised.
  *
- * The "Triggered state transitions" section is *derived* from chapter 4 (the
+ * The "Triggered state transitions" section is *derived* from chapter 5 (the
  * transitions whose Use case column references this UC) — it can never drift
  * out of sync with the machine. A "Diagram" view renders the use case diagram
  * (actors → use cases) via PlantUML/Kroki.
@@ -71,14 +71,14 @@ function UseCaseCard({ useCase, index, total }: { useCase: UseCase; index: numbe
 
   const set = (patch: Partial<UseCase>) => updateUseCase(useCase.id, patch)
 
-  // Derived from chapter 4: transitions whose Use case column names this UC.
+  // Derived from chapter 5: transitions whose Use case column names this UC.
   const linkedTransitions = transitions.filter(t => t.useCase.trim().toUpperCase() === useCase.ref.trim().toUpperCase())
 
   // Cross-chapter verification results about *this* use case (errors/warnings
   // only — info notes live in the document check, top bar).
   const ucIssues = issues.filter(i => i.severity !== 'info' && i.chapter === 'usecases' && i.targetIds?.includes(useCase.id))
   const ucIssue = ucIssues[0]
-  // Rule refs that name a rule that does not exist in chapter 5.
+  // Rule refs that name a rule that does not exist in chapter 6.
   const knownRuleRefs = new Set(rules.map(r => r.ref.trim()))
   const isDanglingRuleRef = (ref: string): boolean => ref.trim() !== '' && !knownRuleRefs.has(ref.trim())
 
@@ -207,7 +207,7 @@ function UseCaseCard({ useCase, index, total }: { useCase: UseCase; index: numbe
               value={ref}
               onChange={e => set({ ruleRefs: useCase.ruleRefs.map((r, j) => (j === i ? e.target.value : r)) })}
               placeholder="BR-NN"
-              title={isDanglingRuleRef(ref) ? `No functional rule "${ref.trim()}" exists (chapter 5)` : undefined}
+              title={isDanglingRuleRef(ref) ? `No functional rule "${ref.trim()}" exists (chapter 6)` : undefined}
             />
             <button title="Remove" onClick={() => set({ ruleRefs: useCase.ruleRefs.filter((_, j) => j !== i) })}>✕</button>
           </div>
@@ -234,7 +234,7 @@ function UseCaseCard({ useCase, index, total }: { useCase: UseCase; index: numbe
             ))}
           </ul>
         )}
-        <p className="hint">Derived from chapter 4 — keep the transition's Use case column in sync.</p>
+        <p className="hint">Derived from chapter 5 — keep the transition's Use case column in sync.</p>
       </div>
     </section>
   )

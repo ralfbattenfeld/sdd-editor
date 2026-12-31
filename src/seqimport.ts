@@ -3,7 +3,7 @@ import type { SeqMessageKind, SeqParticipantKind } from './types'
 
 /**
  * Standalone PlantUML *sequence* diagram parser — the reader side of the
- * "Import PlantUML…" dialog of chapter 3 (and, via serialization.ts, the
+ * "Import PlantUML…" dialog of chapter 4 (and, via serialization.ts, the
  * fallback for hand-written PlantUML blocks in Markdown/AsciiDoc imports).
  *
  * The editor stores a flat model (participants + messages), so the parser

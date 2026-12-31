@@ -22,10 +22,10 @@ describe('buildCouplingGraph — the seeded sample', () => {
     const { nodes } = sampleGraph()
     const headers = nodes.filter(n => n.kind === 'header')
     expect(headers.map(h => h.label)).toEqual([
-      '5 · Functional rules',
-      '2 · Use cases',
-      '3 · Sequence diagrams',
-      '4 · State machine transitions',
+      '6 · Functional rules',
+      '3 · Use cases',
+      '4 · Sequence diagrams',
+      '5 · State machine transitions',
     ])
     // 3 use cases + 4 rules + 2 diagrams + 7 transitions, nothing missing.
     expect(nodes.length).toBe(16 + headers.length)
@@ -144,6 +144,7 @@ describe('layout and edge cases', () => {
     const doc: DocumentModel = {
       title: 'Empty',
       intro: '',
+      datamodel: { name: '', entities: [], relationships: [] },
       useCases: [],
       diagrams: [],
       rules: [],

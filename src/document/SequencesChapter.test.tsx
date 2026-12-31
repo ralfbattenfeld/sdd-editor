@@ -4,7 +4,7 @@ import App from '../App'
 import { useSdd } from '../store'
 
 /**
- * UI smoke for chapter 3 (sequence diagrams): the chapter must appear in the
+ * UI smoke for chapter 4 (sequence diagrams): the chapter must appear in the
  * navigation between Use Cases and State Machine, the sample diagrams must
  * render, and the editor must react to clicks. (The Kroki rendering itself is
  * not tested here — it needs the network; it is verified end-to-end separately.)
@@ -18,8 +18,8 @@ describe('SequencesChapter', () => {
   function openChapter(): HTMLElement {
     const { container } = render(<App />)
     const button = Array.from(container.querySelectorAll('button'))
-      .find(b => b.textContent?.includes('3 · Sequence Diagrams'))
-    expect(button, 'chapter 3 in the navigation').toBeDefined()
+      .find(b => b.textContent?.includes('4 · Sequence Diagrams'))
+    expect(button, 'chapter 4 in the navigation').toBeDefined()
     fireEvent.click(button as HTMLButtonElement)
     return container
   }
@@ -29,11 +29,12 @@ describe('SequencesChapter', () => {
     const titles = Array.from(container.querySelectorAll('nav.sidebar button')).map(b => b.textContent)
     expect(titles).toEqual([
       '1 · Introduction',
-      '2 · Use Cases',
-      '3 · Sequence Diagrams',
-      '4 · State Machine',
-      '5 · Functional Rules',
-      '6 · Petri Model',
+      '2 · Data Model',
+      '3 · Use Cases',
+      '4 · Sequence Diagrams',
+      '5 · State Machine',
+      '6 · Functional Rules',
+      '7 · Petri Model',
     ])
   })
 

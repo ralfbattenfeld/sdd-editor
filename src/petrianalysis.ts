@@ -1,7 +1,7 @@
 import type { Issue, IssueSeverity, PetriModel, PetriTransition } from './types'
 
 /**
- * The Petri model's runtime and verification — chapter 6's counterpart to
+ * The Petri model's runtime and verification — chapter 7's counterpart to
  * simulation.ts + validation.ts.
  *
  * Firing semantics (arcs are unweighted in this prototype): a transition is

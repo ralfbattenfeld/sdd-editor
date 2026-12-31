@@ -132,7 +132,7 @@ export function buildCouplingGraph(doc: DocumentModel, issues: Issue[]): Couplin
     if (!missingRules.includes(ref)) missingRules.push(ref)
   }
 
-  // --- use cases (chapter 2) — the hub of the map ----------------------------
+  // --- use cases (chapter 3) — the hub of the map ----------------------------
   // Built first (they own the layout center), wires emitted as resolved.
   const ucNodeIds = new Map<string, string>() // uc.id → node id
   for (const uc of useCases) {
@@ -161,7 +161,7 @@ export function buildCouplingGraph(doc: DocumentModel, issues: Issue[]): Couplin
     }
   }
 
-  // --- functional rules (chapter 5) ------------------------------------------
+  // --- functional rules (chapter 6) ------------------------------------------
   for (const rule of rules) {
     nodes.push({
       id: `rule-${rule.id}`,
@@ -188,7 +188,7 @@ export function buildCouplingGraph(doc: DocumentModel, issues: Issue[]): Couplin
     })
   }
 
-  // --- sequence diagrams (chapter 3) ------------------------------------------
+  // --- sequence diagrams (chapter 4) ------------------------------------------
   diagrams.forEach((diagram, index) => {
     const ref = diagram.useCase.trim()
     const linked = ref ? ucByRef.get(ref) : undefined
@@ -211,7 +211,7 @@ export function buildCouplingGraph(doc: DocumentModel, issues: Issue[]): Couplin
     }
   })
 
-  // --- transitions (chapter 4) — grouped under the use cases they trigger -----
+  // --- transitions (chapter 5) — grouped under the use cases they trigger -----
   const byUc = new Map<string, typeof machine.transitions>() // uc.id → transitions
   const unlinked: typeof machine.transitions = []
   for (const t of machine.transitions) {
@@ -297,10 +297,10 @@ export function buildCouplingGraph(doc: DocumentModel, issues: Issue[]): Couplin
 
   // --- column headers ----------------------------------------------------------
   nodes.push(
-    { id: 'header-rules', kind: 'header', label: '5 · Functional rules', title: '', sub: '', severity: null, notes: [], position: { x: COL.rules, y: -160 } },
-    { id: 'header-usecases', kind: 'header', label: '2 · Use cases', title: '', sub: '', severity: null, notes: [], position: { x: COL.usecases, y: -160 } },
-    { id: 'header-sequences', kind: 'header', label: '3 · Sequence diagrams', title: '', sub: '', severity: null, notes: [], position: { x: COL.sequences, y: -160 } },
-    { id: 'header-transitions', kind: 'header', label: '4 · State machine transitions', title: '', sub: '', severity: null, notes: [], position: { x: COL.rules, y: bandY - 130 } },
+    { id: 'header-rules', kind: 'header', label: '6 · Functional rules', title: '', sub: '', severity: null, notes: [], position: { x: COL.rules, y: -160 } },
+    { id: 'header-usecases', kind: 'header', label: '3 · Use cases', title: '', sub: '', severity: null, notes: [], position: { x: COL.usecases, y: -160 } },
+    { id: 'header-sequences', kind: 'header', label: '4 · Sequence diagrams', title: '', sub: '', severity: null, notes: [], position: { x: COL.sequences, y: -160 } },
+    { id: 'header-transitions', kind: 'header', label: '5 · State machine transitions', title: '', sub: '', severity: null, notes: [], position: { x: COL.rules, y: bandY - 130 } },
   )
 
   return { nodes, edges }

@@ -16,7 +16,7 @@ const MESSAGE_KIND_OPTIONS: { value: SeqMessageKind; label: string; arrow: strin
 ]
 
 /**
- * Chapter 3 — sequence diagrams, structured like the use cases: each diagram
+ * Chapter 4 — sequence diagrams, structured like the use cases: each diagram
  * has participants (typed lifelines) and messages (arrows), and the PlantUML
  * snippet is *derived* from them — the editor never touches the source text,
  * so the diagram cannot drift out of sync with its model. A "Rendered" view
@@ -136,7 +136,7 @@ function DiagramCard({ diagram, index, total }: { diagram: SequenceDiagram; inde
           onChange={e => set({ useCase: e.target.value })}
           placeholder="Use case, e.g. UC-01"
           aria-label="Sequence diagram use case"
-          title="The use case (chapter 2) this diagram illustrates — verified against the use case refs"
+          title="The use case (chapter 3) this diagram illustrates — verified against the use case refs"
         />
         <span className="spacer" />
         <button title="Move up" disabled={index === 0} onClick={() => moveDiagram(diagram.id, -1)}>↑</button>

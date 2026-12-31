@@ -1,10 +1,12 @@
 import { START_ID } from './types'
-import type { Issue, IssueSeverity, Severity, SmTransition, StateMachine } from './types'
+import type { DataModel, Issue, IssueSeverity, Severity, SmTransition, StateMachine } from './types'
 
 /**
- * Verification of the state machine — runs on every edit.
+ * Verification of the state machine (chapter 5) and the data model
+ * (chapter 2) — runs on every edit.
  *
- * Checks (aligned with the "rules of thumb" of the my-sdd templates):
+ * State-machine checks (aligned with the "rules of thumb" of the my-sdd
+ * templates); the data-model checks are documented on `validateDataModel`:
  *  - exactly one initial state (or an explicit entry transition from [*])
  *  - every transition has a trigger; no dangling state references
  *  - no dead ends: a non-final state must have at least one outgoing transition
@@ -160,4 +162,118 @@ export function severityByTarget(issues: Issue[]): { states: Map<string, Severit
     for (const id of issue.transitionIds) bump(transitions, id, issue.severity)
   }
   return { states, transitions }
+}
+
+/**
+ * Verification of the logical data model (chapter 2) — the within-chapter
+ * counterpart of what the DBML parser checks on import:
+ *
+ *  - every entity has a name, and names are unique (case-insensitive — they
+ *    become table names in the DBML export);
+ *  - every entity with attributes has a name for them, unique within the
+ *    entity, and a type; entities should have a primary key;
+ *  - relationships connect real entities and attributes, and are not
+ *    self-loops on one column (the DBML parser would reject those);
+ *  - review notes (info): many-to-many relationships (a physical design
+ *    realizes them through a junction table) and entities that no
+ *    relationship touches.
+ *
+ * An empty model is fine — the chapter is optional content.
+ */
+export function validateDataModel(dm: DataModel): Issue[] {
+  const issues: Issue[] = []
+  let n = 0
+  const push = (severity: IssueSeverity, code: string, message: string, targetIds: string[] = []) =>
+    issues.push({ id: `dm-${code}-${n++}`, severity, code: `dm-${code}`, message, chapter: 'datamodel', stateIds: [], transitionIds: [], targetIds })
+
+  const { entities, relationships } = dm
+
+  // --- entities -------------------------------------------------------------
+  const seenNames = new Map<string, string[]>() // lowercase name → entity ids
+  for (const entity of entities) {
+    const name = entity.name.trim()
+    if (!name) {
+      push('error', 'entity-no-name', 'An entity without a name cannot become a table in the DBML export — name it.', [entity.id])
+    } else {
+      const key = name.toLowerCase()
+      seenNames.set(key, [...(seenNames.get(key) ?? []), entity.id])
+    }
+    if (entity.attributes.length === 0) {
+      push('warning', 'entity-no-attributes',
+        `Entity "${name || entity.id}" has no attributes — add the columns the business wants to track.`, [entity.id])
+    } else if (!entity.attributes.some(a => a.pk)) {
+      push('warning', 'entity-no-pk',
+        `Entity "${name || entity.id}" has no primary key — mark the attribute(s) that identify a row.`, [entity.id])
+    }
+    const attrNames = new Map<string, number>()
+    for (const attr of entity.attributes) {
+      const attrName = attr.name.trim()
+      if (!attrName) {
+        push('error', 'attr-no-name', `An attribute of entity "${name || entity.id}" has no name.`, [attr.id, entity.id])
+      } else {
+        attrNames.set(attrName.toLowerCase(), (attrNames.get(attrName.toLowerCase()) ?? 0) + 1)
+      }
+      if (!attr.type.trim()) {
+        push('warning', 'attr-no-type',
+          `Attribute "${attrName || attr.id}" of entity "${name || entity.id}" has no type — the DBML export needs one (e.g. integer, varchar(255)).`,
+          [attr.id, entity.id])
+      }
+    }
+    for (const [attrName, count] of attrNames) {
+      if (count > 1) {
+        const matching = entity.attributes.filter(a => a.name.trim().toLowerCase() === attrName)
+        const ids = matching.map(a => a.id)
+        push('error', 'attr-duplicate',
+          `Entity "${name}" has ${count} attributes named "${matching[0]?.name.trim() ?? attrName}" — attribute names must be unique within an entity.`,
+          [...ids, entity.id])
+      }
+    }
+  }
+  for (const [, ids] of seenNames) {
+    if (ids.length > 1) {
+      push('error', 'entity-duplicate',
+        `Duplicate entity name "${dm.entities.find(e => e.id === ids[0])?.name.trim()}" (${ids.length} entities share it) — names become table names and must be unique.`,
+        [...ids])
+    }
+  }
+
+  // --- relationships ----------------------------------------------------------
+  const entityIds = new Set(entities.map(e => e.id))
+  const attrIds = new Set(entities.flatMap(e => e.attributes.map(a => a.id)))
+  const touched = new Set<string>()
+  for (const rel of relationships) {
+    const dangling: string[] = []
+    if (!entityIds.has(rel.fromEntity)) dangling.push(rel.fromEntity)
+    if (!entityIds.has(rel.toEntity)) dangling.push(rel.toEntity)
+    if (!attrIds.has(rel.fromAttr)) dangling.push(rel.fromAttr)
+    if (!attrIds.has(rel.toAttr)) dangling.push(rel.toAttr)
+    if (dangling.length > 0) {
+      push('error', 'rel-dangling',
+        'A relationship references an entity or attribute that does not exist — re-pick its endpoints.',
+        [...dangling, rel.id])
+      continue
+    }
+    if (rel.fromEntity === rel.toEntity && rel.fromAttr === rel.toAttr) {
+      push('error', 'rel-self-loop',
+        'A relationship connects an attribute to itself — that is no relationship (the DBML parser rejects it).',
+        [rel.id])
+      continue
+    }
+    touched.add(rel.fromEntity)
+    touched.add(rel.toEntity)
+    if (rel.cardinality === 'many-to-many') {
+      push('info', 'rel-many-to-many',
+        'Many-to-many relationship — a physical design realizes it through a junction table; the logical model keeps it as it is.',
+        [rel.id])
+    }
+  }
+  for (const entity of entities) {
+    if (entities.length > 1 && !touched.has(entity.id)) {
+      push('info', 'entity-orphan',
+        `Entity "${entity.name.trim() || entity.id}" is not connected to any other entity — check whether a relationship is missing.`,
+        [entity.id])
+    }
+  }
+
+  return issues
 }

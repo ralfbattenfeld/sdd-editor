@@ -4,12 +4,13 @@ import App from './App'
 
 // Smoke test: the whole app must render without throwing (catches blank pages).
 describe('App smoke', () => {
-  it('renders all six chapters', () => {
+  it('renders all seven chapters', () => {
     localStorage.clear()
     const { container } = render(<App />)
     expect(container.textContent).toContain('SDD chapters')
     expect(container.textContent).toContain('1 · Introduction')
-    expect(container.textContent).toContain('3 · Sequence Diagrams')
+    expect(container.textContent).toContain('2 · Data Model')
+    expect(container.textContent).toContain('4 · Sequence Diagrams')
   })
 
   it('opens the document check from the top bar and groups issues by chapter', () => {
@@ -23,8 +24,8 @@ describe('App smoke', () => {
     const dialog = container.querySelector('[role="dialog"][aria-label="Document check"]')
     expect(dialog).not.toBeNull()
     expect(dialog!.textContent).toContain('Document check')
-    // Info notes of the sample: UC-03 has no diagram (chapter 3 group),
-    // the NFRs are not linked from any use case (chapter 5 group).
+    // Info notes of the sample: UC-03 has no diagram (chapter 4 group),
+    // the NFRs are not linked from any use case (chapter 6 group).
     expect(dialog!.textContent).toContain('Sequence Diagrams')
     expect(dialog!.textContent).toContain('Functional Rules')
     expect(dialog!.textContent).toContain('is not illustrated by any sequence diagram')
@@ -48,11 +49,11 @@ describe('App smoke', () => {
     expect(container.querySelector('[role="dialog"][aria-label="Coupling map"]')).toBeNull()
   })
 
-  it('switches chapter 4 to the derived Petri view', () => {
+  it('switches chapter 5 to the derived Petri view', () => {
     localStorage.clear()
     const { container } = render(<App />)
-    // Open chapter 4 …
-    fireEvent.click(Array.from(container.querySelectorAll('.sidebar button')).find(b => b.textContent?.includes('4 · State Machine'))!)
+    // Open chapter 5 …
+    fireEvent.click(Array.from(container.querySelectorAll('.sidebar button')).find(b => b.textContent?.includes('5 · State Machine'))!)
     // … and toggle the main view.
     fireEvent.click(Array.from(container.querySelectorAll('.sm-view-toggle button')).find(b => b.textContent === 'Petri view')!)
 

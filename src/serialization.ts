@@ -1,6 +1,6 @@
 import { START_ID, SEQ_PARTICIPANT_KINDS } from './types'
 import type {
-  DocumentModel, FunctionalRule, PetriModel, PetriPlace, PetriTransition,
+  DataModelEntity, DocumentModel, FunctionalRule, PetriModel, PetriPlace, PetriTransition,
   SeqMessage, SeqMessageKind, SeqParticipant, SeqParticipantKind, SequenceDiagram,
   SmState, SmTransition, StateMachine, UseCase,
 } from './types'
@@ -8,19 +8,26 @@ import { toPlantUml, toSequencePlantUml, toUseCasePlantUml } from './exporters'
 import { parseSequencePlantUml } from './seqimport'
 import { autoLayoutPositions } from './layout'
 import { derivePetriFromMachine } from './petri'
+import { parseDbml, toDbml } from './dbml'
 import { asciiDocToHtml, htmlToAsciiDoc, htmlToMarkdown, markdownToHtml } from './richtext'
-import { isDocument, migrateDocument } from './migrate'
+import { emptyDataModel, isDocument, migrateDocument } from './migrate'
 
 /**
- * Whole-document serialization: every chapter (1 Introduction, 2 Use Cases,
- * 3 Sequence Diagrams, 4 State Machine, 5 Functional Rules, 6 Petri Model)
- * in one Markdown or AsciiDoc file, following the structure of the my-sdd
- * templates, plus importers that read the files back into the document model
- * (round-trip).
+ * Whole-document serialization: every chapter (1 Introduction, 2 Data Model,
+ * 3 Use Cases, 4 Sequence Diagrams, 5 State Machine, 6 Functional Rules,
+ * 7 Petri Model) in one Markdown or AsciiDoc file, following the structure of
+ * the my-sdd templates, plus importers that read the files back into the
+ * document model (round-trip).
  *
  * Chapters are located by their heading *name*, not their number — files
  * exported before chapter 3 existed (state machine numbered 3) still import,
- * and files predating chapter 6 get a Petri model derived from the machine.
+ * files predating the data model get an empty one, and files predating the
+ * Petri model get one derived from the machine.
+ *
+ * The data model travels as a **DBML block** — the chapter's own interchange
+ * format (parsed by @dbml/core on import), not as tables: entity and
+ * attribute descriptions are DBML notes, and the block renders in dbdiagram.io
+ * and Kroki as-is.
  *
  * The state machine travels twice on purpose: as a PlantUML block (the
  * diagram, renderable by any PlantUML tool) and as the my-sdd transition
@@ -215,7 +222,19 @@ function buildStateMachine(machineName: string, puml: string, tableRows: string[
   return machine
 }
 
-/* ================= chapter 2 / 5 builders ================= */
+/* ================= chapter 3 / 6 builders ================= */
+
+/**
+ * Grid layout for data-model entities that arrive without positions (file
+ * imports) — the same grid the store's auto-layout uses, so imported models
+ * look like added ones.
+ */
+function autoLayoutDataModelGrid(entities: DataModelEntity[]): DataModelEntity[] {
+  return entities.map((entity, i) => ({
+    ...entity,
+    position: { x: 60 + (i % 3) * 380, y: 60 + Math.floor(i / 3) * 320 },
+  }))
+}
 
 function buildUseCase(
   heading: string,
@@ -270,13 +289,13 @@ function buildRules(rows: string[][]): FunctionalRule[] {
   }))
 }
 
-/* ================= chapter 6 (petri model) builder ================= */
+/* ================= chapter 7 (petri model) builder ================= */
 
 /** Truthy spellings of the "Final" column — anything else is false. */
 const PETRI_FINAL_TRUE = new Set(['yes', 'true', 'x', '1', 'final', 'end'])
 
 /**
- * Build the Petri model from the chapter-6 tables. Places are keyed by name
+ * Build the Petri model from the chapter-7 tables. Places are keyed by name
  * (like the state machine's transitions); unknown names in the arc columns
  * create the place on demand, so hand-written files still import. Ids follow
  * the sequential `pl-NN` / `pt-NN` scheme — the same one the sample uses — so
@@ -359,7 +378,7 @@ function autoLayoutPetriGrid(count: number): Record<string, { x: number; y: numb
   return positions
 }
 
-/* ================= chapter 3 (sequence diagrams) builders ================= */
+/* ================= chapter 4 (sequence diagrams) builders ================= */
 
 /** Reset per import so the generated `seq-NN` ids are deterministic. */
 let sequenceCounter = 0
@@ -386,7 +405,7 @@ function normalizeMessageKind(raw: string | undefined): SeqMessageKind {
  * Fallback parse of a hand-written sequence PlantUML block (used only when a
  * diagram carries no participants/messages tables). Delegates to the shared
  * parser of seqimport.ts — the very one the "Import PlantUML…" dialog of
- * chapter 3 uses — so hand-written files profit from everything it accepts:
+ * chapter 4 uses — so hand-written files profit from everything it accepts:
  * all eight participant kinds, implicit participants, every arrow flavour,
  * quoted names and `as` aliases.
  */
@@ -491,7 +510,18 @@ export function toMarkdown(doc: DocumentModel): string {
   out.push(intro || '(no introduction yet)')
   out.push('')
 
-  out.push('## 2. Use Cases')
+  out.push('## 2. Data Model')
+  out.push('')
+  // The chapter's own interchange format travels as a DBML block — no tables:
+  // the block renders in dbdiagram.io / Kroki and parses back losslessly.
+  out.push(`Model: ${doc.datamodel.name}`)
+  out.push('')
+  out.push('```dbml')
+  out.push(toDbml(doc.datamodel).trimEnd())
+  out.push('```')
+  out.push('')
+
+  out.push('## 3. Use Cases')
   // Overview diagram first — derived data, ignored on import (the UC tables
   // below are the source of truth).
   out.push('')
@@ -550,7 +580,7 @@ export function toMarkdown(doc: DocumentModel): string {
   }
 
   out.push('')
-  out.push('## 3. Sequence Diagrams')
+  out.push('## 4. Sequence Diagrams')
   if (doc.diagrams.length === 0) {
     out.push('')
     out.push('(no sequence diagrams yet)')
@@ -559,7 +589,7 @@ export function toMarkdown(doc: DocumentModel): string {
     out.push('')
     out.push(`### ${mdCell(diagram.title)}`)
     out.push('')
-    // The traceability link to chapter 2 — authoritative on import.
+    // The traceability link to chapter 3 — authoritative on import.
     if (diagram.useCase.trim()) {
       out.push(`**Use case:** ${mdCell(diagram.useCase.trim())}`)
       out.push('')
@@ -585,7 +615,7 @@ export function toMarkdown(doc: DocumentModel): string {
   }
   out.push('')
 
-  out.push('## 4. State Machine')
+  out.push('## 5. State Machine')
   out.push('')
   out.push(`Entity: ${doc.machine.name}`)
   out.push('')
@@ -602,7 +632,7 @@ export function toMarkdown(doc: DocumentModel): string {
   })
 
   out.push('')
-  out.push('## 5. Functional Rules')
+  out.push('## 6. Functional Rules')
   out.push('')
   out.push('| Rule ID | Description | Source |')
   out.push('|---------|-------------|--------|')
@@ -611,7 +641,7 @@ export function toMarkdown(doc: DocumentModel): string {
   }
 
   out.push('')
-  out.push('## 6. Petri Model')
+  out.push('## 7. Petri Model')
   out.push('')
   out.push(`Net: ${doc.petri.name}`)
   out.push('')
@@ -704,16 +734,50 @@ export function fromMarkdown(text: string): DocumentModel | null {
     ? markdownToHtml(sections.get('introduction')!.join('\n'), -1).replace(/<p>\(no introduction yet\)<\/p>/, '')
     : ''
 
-  // --- chapter 2 ---
+  // --- chapter 2 (data model) — files predating it get an empty model ---
+  const dmLines = sections.get('data model') ?? []
+  let datamodelName = ''
+  const dbmlLines: string[] = []
+  let inDbml = false
+  for (const line of dmLines) {
+    const model = line.match(/^Model:\s*(.*)$/)
+    if (model) {
+      datamodelName = model[1].trim()
+      continue
+    }
+    if (/^```dbml/.test(line.trim())) {
+      inDbml = true
+      continue
+    }
+    if (inDbml) {
+      if (line.trim() === '```') inDbml = false
+      else dbmlLines.push(line)
+    }
+  }
+  let datamodel = emptyDataModel(datamodelName || 'Data model')
+  if (dbmlLines.length > 0) {
+    const parsed = parseDbml(dbmlLines.join('\n'))
+    // A broken block must not sink the whole document — the chapter's import
+    // dialog surfaces the errors; here we keep the empty fallback.
+    if (parsed.ok) {
+      datamodel = {
+        ...parsed.model,
+        entities: autoLayoutDataModelGrid(parsed.model.entities),
+        name: datamodelName || parsed.model.name,
+      }
+    }
+  }
+
+  // --- chapter 3 (use cases) ---
   const useCases = splitHeadingBlocks(sections.get('use cases') ?? [], /^###\s+(.*)$/)
     .map(block => parseUseCaseBlock(block.heading, block.lines))
 
-  // --- chapter 3 (sequence diagrams) ---
+  // --- chapter 4 (sequence diagrams) ---
   sequenceCounter = 0
   const diagrams = splitHeadingBlocks(sections.get('sequence diagrams') ?? [], /^###\s+(.*)$/)
     .map(block => parseSequenceBlockMd(block.heading, block.lines))
 
-  // --- chapter 4 (state machine) ---
+  // --- chapter 5 (state machine) ---
   const smLines = sections.get('state machine') ?? []
   let machineName = ''
   const pumlLines: string[] = []
@@ -743,7 +807,7 @@ export function fromMarkdown(text: string): DocumentModel | null {
   }
   const machine = buildStateMachine(machineName, pumlLines.join('\n'), tableRows)
 
-  // --- chapter 5 (functional rules) ---
+  // --- chapter 6 (functional rules) ---
   const ruleRows: string[][] = []
   const ruleLines = sections.get('functional rules') ?? []
   for (let i = 0; i < ruleLines.length; i += 1) {
@@ -754,7 +818,7 @@ export function fromMarkdown(text: string): DocumentModel | null {
     }
   }
 
-  // --- chapter 6 (petri model) — files predating it get a derived net ---
+  // --- chapter 7 (petri model) — files predating it get a derived net ---
   const petriLines = sections.get('petri model')
   let petri: PetriModel
   if (!petriLines) {
@@ -782,7 +846,7 @@ export function fromMarkdown(text: string): DocumentModel | null {
     petri = buildPetri(netName, placeRows, transRows)
   }
 
-  return { title, intro, useCases, diagrams, rules: buildRules(ruleRows), machine, petri }
+  return { title, intro, datamodel, useCases, diagrams, rules: buildRules(ruleRows), machine, petri }
 }
 
 /** Parse one `### <title>` sequence-diagram block: use-case link, participants/messages tables + PlantUML block. */
@@ -900,7 +964,19 @@ export function toAsciiDoc(doc: DocumentModel): string {
   out.push(intro || '(no introduction yet)')
 
   out.push('')
-  out.push('== 2. Use Cases')
+  out.push('== 2. Data Model')
+  out.push('')
+  // The chapter's own interchange format travels as a DBML listing — no
+  // tables: the block renders in dbdiagram.io / Kroki and parses back losslessly.
+  out.push(`Model: ${doc.datamodel.name}`)
+  out.push('')
+  out.push('[dbml]')
+  out.push('----')
+  out.push(toDbml(doc.datamodel).trimEnd())
+  out.push('----')
+
+  out.push('')
+  out.push('== 3. Use Cases')
   // Overview diagram first — derived data, ignored on import (the UC tables
   // below are the source of truth).
   out.push('')
@@ -964,7 +1040,7 @@ export function toAsciiDoc(doc: DocumentModel): string {
   }
 
   out.push('')
-  out.push('== 3. Sequence Diagrams')
+  out.push('== 4. Sequence Diagrams')
   if (doc.diagrams.length === 0) {
     out.push('')
     out.push('(no sequence diagrams yet)')
@@ -973,7 +1049,7 @@ export function toAsciiDoc(doc: DocumentModel): string {
     out.push('')
     out.push(`=== ${mdCell(diagram.title)}`)
     out.push('')
-    // The traceability link to chapter 2 — authoritative on import.
+    // The traceability link to chapter 3 — authoritative on import.
     if (diagram.useCase.trim()) {
       out.push(`*Use case:* ${mdCell(diagram.useCase.trim())}`)
       out.push('')
@@ -1002,7 +1078,7 @@ export function toAsciiDoc(doc: DocumentModel): string {
   })
 
   out.push('')
-  out.push('== 4. State Machine')
+  out.push('== 5. State Machine')
   out.push('')
   out.push(`Entity: ${doc.machine.name}`)
   out.push('')
@@ -1022,7 +1098,7 @@ export function toAsciiDoc(doc: DocumentModel): string {
   ))
 
   out.push('')
-  out.push('== 5. Functional Rules')
+  out.push('== 6. Functional Rules')
   out.push('')
   out.push(...adocTable(
     ['Rule ID', 'Description', 'Source'],
@@ -1031,7 +1107,7 @@ export function toAsciiDoc(doc: DocumentModel): string {
   ))
 
   out.push('')
-  out.push('== 6. Petri Model')
+  out.push('== 7. Petri Model')
   out.push('')
   out.push(`Net: ${doc.petri.name}`)
   out.push('')
@@ -1106,22 +1182,53 @@ export function fromAsciiDoc(text: string): DocumentModel | null {
     ? asciiDocToHtml(sections.get('introduction')!.join('\n'), -1).replace(/<p>\(no introduction yet\)<\/p>/, '')
     : ''
 
-  // --- chapter 2 ---
+  // --- chapter 2 (data model) — files predating it get an empty model ---
+  const adocDmLines = sections.get('data model') ?? []
+  let adocDatamodelName = ''
+  const adocDbmlLines: string[] = []
+  let inAdocDbml = false
+  for (const line of adocDmLines) {
+    const model = line.match(/^Model:\s*(.*)$/)
+    if (model) {
+      adocDatamodelName = model[1].trim()
+      continue
+    }
+    if (line.trim() === '----') {
+      inAdocDbml = !inAdocDbml
+      continue
+    }
+    if (inAdocDbml) adocDbmlLines.push(line)
+  }
+  let datamodel = emptyDataModel(adocDatamodelName || 'Data model')
+  if (adocDbmlLines.length > 0) {
+    const parsed = parseDbml(adocDbmlLines.join('\n'))
+    // A broken block must not sink the whole document — the chapter's import
+    // dialog surfaces the errors; here we keep the empty fallback.
+    if (parsed.ok) {
+      datamodel = {
+        ...parsed.model,
+        entities: autoLayoutDataModelGrid(parsed.model.entities),
+        name: adocDatamodelName || parsed.model.name,
+      }
+    }
+  }
+
+  // --- chapter 3 (use cases) ---
   const useCases = splitHeadingBlocks(sections.get('use cases') ?? [], /^===\s+(.*)$/)
     .map(block => parseUseCaseBlockAdoc(block.heading, block.lines))
 
-  // --- chapter 3 (sequence diagrams) ---
+  // --- chapter 4 (sequence diagrams) ---
   sequenceCounter = 0
   const diagrams = splitHeadingBlocks(sections.get('sequence diagrams') ?? [], /^===\s+(.*)$/)
     .map(block => parseSequenceBlockAdoc(block.heading, block.lines))
 
-  // --- chapter 4 (state machine) ---
+  // --- chapter 5 (state machine) ---
   const machine = parseStateMachineAdoc(sections.get('state machine') ?? [])
 
-  // --- chapter 5 (functional rules) ---
+  // --- chapter 6 (functional rules) ---
   const rules = parseRulesAdoc(sections.get('functional rules') ?? [])
 
-  // --- chapter 6 (petri model) — files predating it get a derived net ---
+  // --- chapter 7 (petri model) — files predating it get a derived net ---
   const petriLines = sections.get('petri model')
   let petri: PetriModel
   if (!petriLines) {
@@ -1148,7 +1255,7 @@ export function fromAsciiDoc(text: string): DocumentModel | null {
     petri = buildPetri(netName, placeRows, transRows)
   }
 
-  return { title, intro, useCases, diagrams, rules, machine, petri }
+  return { title, intro, datamodel, useCases, diagrams, rules, machine, petri }
 }
 
 /** Parse one `=== <title>` AsciiDoc sequence-diagram block (use-case link, tables + listing). */

@@ -199,7 +199,7 @@ export function TransitionTable() {
         </>
       )}
 
-      {/* UC refs from chapter 2 — completion suggestions for the Use case column */}
+      {/* UC refs from chapter 3 — completion suggestions for the Use case column */}
       <datalist id="uc-ref-options">
         {useCases.map(uc => (
           <option key={uc.id} value={uc.ref}>{uc.title}</option>

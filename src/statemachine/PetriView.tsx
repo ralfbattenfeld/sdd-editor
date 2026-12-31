@@ -17,7 +17,7 @@ import { defaultStartStateId } from '../simulation'
 import type { Severity } from '../types'
 
 /**
- * The Petri view of chapter 4 — the derived net (src/petri.ts) rendered as
+ * The Petri view of chapter 5 — the derived net (src/petri.ts) rendered as
  * React Flow: places are circles (double ring = final), transitions are bars,
  * and the *token* sits on the place of the current marking.
  *

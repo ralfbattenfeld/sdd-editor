@@ -21,28 +21,33 @@ function comparable(doc: DocumentModel): DocumentModel {
 }
 
 describe('Markdown export', () => {
-  it('contains all six chapters', () => {
+  it('contains all seven chapters', () => {
     const md = toMarkdown(sampleDocument())
     expect(md).toContain('# Functional Specification: Order Lifecycle')
     expect(md).toContain('## 1. Introduction')
     expect(md).toContain('### Overview') // intro heading shifted under the chapter
-    expect(md).toContain('## 2. Use Cases')
+    expect(md).toContain('## 2. Data Model')
+    expect(md).toContain('Model: Order lifecycle (data)')
+    expect(md).toContain('```dbml')
+    expect(md).toContain('Table customer {')
+    expect(md).toContain('Ref: order.customer_id > customer.id')
+    expect(md).toContain('## 3. Use Cases')
     expect(md).toContain('### UC-01 · Place order')
     expect(md).toContain('**Main flow:**')
     expect(md).toContain('**Extensions:**')
     expect(md).toContain('**Business rules exercised:** BR-01')
-    expect(md).toContain('## 3. Sequence Diagrams')
+    expect(md).toContain('## 4. Sequence Diagrams')
     expect(md).toContain('### Place order — main flow')
     expect(md).toContain('| Customer | actor |')
     expect(md).toContain('| 1 | Customer | Webshop | sync | Checkout cart |')
-    expect(md).toContain('## 4. State Machine')
+    expect(md).toContain('## 5. State Machine')
     expect(md).toContain('Entity: Order lifecycle')
     expect(md).toContain('```plantuml')
     expect(md).toContain('@startuml')
     expect(md).toContain('| T-01 | [*] | Order placed | stock available | Reserve stock | Created | UC-01 | TC-01 |')
-    expect(md).toContain('## 5. Functional Rules')
+    expect(md).toContain('## 6. Functional Rules')
     expect(md).toContain('| BR-01 | An order is only created if all items are in stock. |')
-    expect(md).toContain('## 6. Petri Model')
+    expect(md).toContain('## 7. Petri Model')
     expect(md).toContain('Net: Order lifecycle (petri)')
     expect(md).toContain('| Place | Initial tokens | Final | Description |')
     expect(md).toContain('| # | Transition | Input places | Output places | Use case | Test ref |')
@@ -82,21 +87,24 @@ describe('Markdown round-trip', () => {
 })
 
 describe('AsciiDoc export', () => {
-  it('contains all six chapters', () => {
+  it('contains all seven chapters', () => {
     const adoc = toAsciiDoc(sampleDocument())
     expect(adoc).toContain('= Functional Specification: Order Lifecycle')
     expect(adoc).toContain('== 1. Introduction')
     expect(adoc).toContain('=== Overview')
-    expect(adoc).toContain('== 2. Use Cases')
+    expect(adoc).toContain('== 2. Data Model')
+    expect(adoc).toContain('Model: Order lifecycle (data)')
+    expect(adoc).toContain('[dbml]')
+    expect(adoc).toContain('== 3. Use Cases')
     expect(adoc).toContain('=== UC-01 · Place order')
     expect(adoc).toContain('|===')
     expect(adoc).toContain('[plantuml, state-machine, svg]')
-    expect(adoc).toContain('== 3. Sequence Diagrams')
+    expect(adoc).toContain('== 4. Sequence Diagrams')
     expect(adoc).toContain('=== Place order — main flow')
     expect(adoc).toContain('[plantuml, seq-diagram-1, svg]')
-    expect(adoc).toContain('== 4. State Machine')
-    expect(adoc).toContain('== 5. Functional Rules')
-    expect(adoc).toContain('== 6. Petri Model')
+    expect(adoc).toContain('== 5. State Machine')
+    expect(adoc).toContain('== 6. Functional Rules')
+    expect(adoc).toContain('== 7. Petri Model')
   })
 
   it('imports the exported file back — deep equal except positions', () => {
@@ -183,8 +191,8 @@ describe('use case diagram (PlantUML)', () => {
 
   it('is embedded in both exports but ignored on import (round-trip stays stable)', () => {
     const doc = sampleDocument()
-    // PlantUML blocks: use case diagram (ch.2) + one per sequence diagram
-    // (ch.3) + state machine (ch.4). The sample carries two sequence diagrams.
+    // PlantUML blocks: use case diagram (ch.3) + one per sequence diagram
+    // (ch.4) + state machine (ch.5). The sample carries two sequence diagrams.
     const md = toMarkdown(doc)
     expect(md.split('```plantuml').length - 1).toBe(2 + doc.diagrams.length)
     // …and in the asciidoc export as plantuml listings
@@ -196,7 +204,7 @@ describe('use case diagram (PlantUML)', () => {
   })
 })
 
-describe('sequence diagrams (chapter 3)', () => {
+describe('sequence diagrams (chapter 4)', () => {
   it('generates PlantUML with typed lifelines and one arrow per message kind', () => {
     const doc = sampleDocument()
     const diagram = doc.diagrams[0]
@@ -264,7 +272,7 @@ describe('sequence diagrams (chapter 3)', () => {
     const md = [
       '# Hand written',
       '',
-      '## 4. State Machine',
+      '## 5. State Machine',
       '',
       '```plantuml',
       '@startuml Test',
@@ -272,7 +280,7 @@ describe('sequence diagrams (chapter 3)', () => {
       '@enduml',
       '```',
       '',
-      '## 3. Sequence Diagrams',
+      '## 4. Sequence Diagrams',
       '',
       '### Manual interaction',
       '',
@@ -312,7 +320,7 @@ describe('sequence diagrams (chapter 3)', () => {
     ])
   })
 
-  it('migrates a v2 document (no diagrams) to an empty chapter 3', () => {
+  it('migrates a v2 document (no diagrams) to an empty chapter 4', () => {
     const v2: Record<string, unknown> = { ...sampleDocument() }
     delete v2.diagrams
     const migrated = migrateDocument(v2)
@@ -322,7 +330,7 @@ describe('sequence diagrams (chapter 3)', () => {
   })
 })
 
-describe('petri model (chapter 6)', () => {
+describe('petri model (chapter 7)', () => {
   it('exports places with their initial marking and transitions with named arcs', () => {
     const doc = sampleDocument()
     const md = toMarkdown(doc)
@@ -348,10 +356,10 @@ describe('petri model (chapter 6)', () => {
     }
   })
 
-  it('derives a net from the machine for files predating chapter 6', () => {
+  it('derives a net from the machine for files predating chapter 7', () => {
     const doc = sampleDocument()
-    // strip the chapter-6 section from the export — an older file looks like this
-    const md = toMarkdown(doc).replace(/\n## 6\. Petri Model[\s\S]*$/, '')
+    // strip the chapter-7 section from the export — an older file looks like this
+    const md = toMarkdown(doc).replace(/\n## 7\. Petri Model[\s\S]*$/, '')
     expect(md).not.toContain('Petri Model')
     const imported = fromMarkdown(md)
     expect(imported).not.toBeNull()
@@ -371,7 +379,7 @@ describe('petri model (chapter 6)', () => {
     const md = [
       '# Hand written',
       '',
-      '## 4. State Machine',
+      '## 5. State Machine',
       '',
       '```plantuml',
       '@startuml T',
@@ -379,7 +387,7 @@ describe('petri model (chapter 6)', () => {
       '@enduml',
       '```',
       '',
-      '## 6. Petri Model',
+      '## 7. Petri Model',
       '',
       'Net: Manual net',
       '',

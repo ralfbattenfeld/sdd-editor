@@ -7,7 +7,7 @@
  *    case that verifies it (traceability columns of the transition table).
  */
 
-export type ChapterId = 'intro' | 'usecases' | 'sequences' | 'statemachine' | 'rules' | 'petri'
+export type ChapterId = 'intro' | 'datamodel' | 'usecases' | 'sequences' | 'statemachine' | 'rules' | 'petri'
 
 /** Pseudo source id for entry transitions (`[*] --> state`). */
 export const START_ID = '__start__'
@@ -67,7 +67,7 @@ export interface FlowExtension {
   backTo: string
 }
 
-/** A use case of chapter 2 — aligned with my-sdd/templates/use-case.md. */
+/** A use case of chapter 3 — aligned with my-sdd/templates/use-case.md. */
 export interface UseCase {
   id: string
   /** UC-<NN> reference. */
@@ -85,11 +85,11 @@ export interface UseCase {
   /** State the system is in after a successful main flow. */
   postcondition: string
   extensions: FlowExtension[]
-  /** BR references exercised by this use case (chapter 5). */
+  /** BR references exercised by this use case (chapter 6). */
   ruleRefs: string[]
 }
 
-/** A functional rule of chapter 5 — aligned with the my-sdd Business Rules table. */
+/** A functional rule of chapter 6 — aligned with the my-sdd Business Rules table. */
 export interface FunctionalRule {
   id: string
   /** BR-<NN> reference. */
@@ -118,7 +118,7 @@ export const SEQ_PARTICIPANT_KINDS: SeqParticipantKind[] = [
  */
 export type SeqMessageKind = 'sync' | 'return' | 'async' | 'lost' | 'self'
 
-/** One lifeline of a sequence diagram (chapter 3). */
+/** One lifeline of a sequence diagram (chapter 4). */
 export interface SeqParticipant {
   id: string
   name: string
@@ -136,12 +136,12 @@ export interface SeqMessage {
   label: string
 }
 
-/** A sequence diagram of chapter 3 — participants (lifelines) + messages (arrows). */
+/** A sequence diagram of chapter 4 — participants (lifelines) + messages (arrows). */
 export interface SequenceDiagram {
   id: string
   title: string
   /**
-   * Traceability link to chapter 2: the ref of the use case this diagram
+   * Traceability link to chapter 3: the ref of the use case this diagram
    * illustrates (e.g. `UC-01`), empty when not linked yet. Verified by the
    * cross-chapter checks and round-tripped through MD/ADOC exports.
    */
@@ -150,24 +150,95 @@ export interface SequenceDiagram {
   messages: SeqMessage[]
 }
 
+/**
+ * One attribute (column) of a data-model entity — the DBML column settings
+ * of chapter 2, structured. `type` is the type as written (`integer`,
+ * `varchar(255)`, an enum name, …); `default` holds the canonical DBML
+ * literal (`42`, `'direct'`, `` `now()` ``) so export → import round-trips.
+ */
+export interface DataModelAttribute {
+  id: string
+  name: string
+  type: string
+  /** Primary-key member (composite keys are several attributes with pk). */
+  pk: boolean
+  notNull: boolean
+  unique: boolean
+  increment: boolean
+  default: string
+  /** Description — travels as the DBML column note. */
+  note: string
+}
+
+/** One entity (table) of the logical data model — the DBML table of chapter 2. */
+export interface DataModelEntity {
+  id: string
+  name: string
+  /** Description — travels as the DBML table note. */
+  note: string
+  attributes: DataModelAttribute[]
+  position: { x: number; y: number }
+}
+
+/**
+ * Relationship cardinality, named from the two endpoints' view:
+ * `many-to-one` means the *from* side is many and the *to* side is one
+ * (the DBML operator `>`), and so on. Optionality is *not* a flag here —
+ * DBML (v13) expresses it through the FK column's `not null` setting.
+ */
+export type DataModelCardinality = 'one-to-one' | 'one-to-many' | 'many-to-one' | 'many-to-many'
+
+/**
+ * One relationship between two entities — the DBML `Ref:` of chapter 2.
+ * The endpoints name the two columns the ref connects: for the directional
+ * cardinalities that is the FK column (on the many side) and the referenced
+ * key column; `many-to-many` connects the two primary keys (a physical
+ * design realizes it through a junction table).
+ *
+ * No description field: DBML v13 has no syntax for relationship notes (the
+ * documented `[note:]` setting is not released yet — @dbml/core rejects it),
+ * so a note could not round-trip. Entity and attribute descriptions travel
+ * as table/column notes.
+ */
+export interface DataModelRelationship {
+  id: string
+  /** Id of the entity at the left end of the ref. */
+  fromEntity: string
+  /** Id of the attribute at the left end. */
+  fromAttr: string
+  toEntity: string
+  toAttr: string
+  cardinality: DataModelCardinality
+}
+
+/** The logical data model of chapter 2 — DBML-compatible, editor-structured. */
+export interface DataModel {
+  /** Model name, e.g. "Order lifecycle (data)" — travels as the `Model:` line. */
+  name: string
+  entities: DataModelEntity[]
+  relationships: DataModelRelationship[]
+}
+
 export interface DocumentModel {
   title: string
   /** Chapter 1 — rich text (HTML). */
   intro: string
-  /** Chapter 2 — structured use cases. */
+  /** Chapter 2 — the logical data model (entities, attributes, relationships). */
+  datamodel: DataModel
+  /** Chapter 3 — structured use cases. */
   useCases: UseCase[]
-  /** Chapter 3 — sequence diagrams (PlantUML), structured like the use cases. */
+  /** Chapter 4 — sequence diagrams (PlantUML), structured like the use cases. */
   diagrams: SequenceDiagram[]
-  /** Chapter 4 — the state machine. */
+  /** Chapter 5 — the state machine. */
   machine: StateMachine
-  /** Chapter 5 — structured functional rules. */
+  /** Chapter 6 — structured functional rules. */
   rules: FunctionalRule[]
-  /** Chapter 6 — the independent Petri model (places, transitions, marking). */
+  /** Chapter 7 — the independent Petri model (places, transitions, marking). */
   petri: PetriModel
 }
 
 /**
- * A place of the Petri model (chapter 6) — the circle. Holds tokens; the
+ * A place of the Petri model (chapter 7) — the circle. Holds tokens; the
  * token distribution (the *marking*) is the system's state. `tokens` is the
  * count in the *initial* marking.
  */
@@ -183,7 +254,7 @@ export interface PetriPlace {
 }
 
 /**
- * A transition of the Petri model (chapter 6) — the bar. Fires when *every*
+ * A transition of the Petri model (chapter 7) — the bar. Fires when *every*
  * input place holds a token: firing consumes one token from each input and
  * produces one on each output (arcs are unweighted in this prototype).
  */
@@ -221,8 +292,9 @@ export interface Issue {
   transitionIds: string[]
   /**
    * Ids of the non-canvas entities an issue is about (use case, rule,
-   * sequence diagram) — for inline highlighting in the chapter views — and,
-   * for chapter 6, the place/transition ids of the Petri model.
+   * sequence diagram, data-model entity/attribute/relationship) — for inline
+   * highlighting in the chapter views — and, for chapter 7, the
+   * place/transition ids of the Petri model.
    */
   targetIds?: string[]
 }

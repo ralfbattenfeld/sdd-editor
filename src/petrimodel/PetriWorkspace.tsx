@@ -24,11 +24,11 @@ function readSaved(key: string, fallback: number, min: number, max: number): num
 type PanelTab = 'inspector' | 'simulate' | 'analysis'
 
 /**
- * Chapter 6 workspace: the *independent* Petri model — its own places,
+ * Chapter 7 workspace: the *independent* Petri model — its own places,
  * transitions and initial marking, no longer tied to the state machine of
- * chapter 4 (which it may have been derived from once).
+ * chapter 5 (which it may have been derived from once).
  *
- * Layout mirrors chapter 4: canvas on top, panel below (inspector /
+ * Layout mirrors chapter 5: canvas on top, panel below (inspector /
  * firing simulation / net analysis). The canvas edits the model by direct
  * manipulation (drag places, click nodes); the simulation fires the net
  * token by token; the analysis reports deadlocks, impossible joins and
@@ -60,7 +60,7 @@ export function PetriWorkspace() {
     }
   }
 
-  // Window-level drag listeners — same reliable pattern as chapter 4.
+  // Window-level drag listeners — same reliable pattern as chapter 5.
   useEffect(() => {
     if (!resizing) return
     const onMove = (event: globalThis.PointerEvent) => {
@@ -146,7 +146,7 @@ export function PetriWorkspace() {
           Export PNML
         </button>
         <span className="spacer" />
-        <div className="sm-tabs" role="tablist" aria-label="Chapter 6 panel">
+        <div className="sm-tabs" role="tablist" aria-label="Chapter 7 panel">
           <button role="tab" aria-selected={panelTab === 'inspector'} className={panelTab === 'inspector' ? 'active' : ''} onClick={() => setPanelTab('inspector')}>
             Inspector
           </button>

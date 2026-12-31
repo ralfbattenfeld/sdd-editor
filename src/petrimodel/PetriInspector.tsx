@@ -6,7 +6,7 @@ import { useSdd } from '../store'
  * Places: name, description, initial tokens (the marking the simulation
  * starts from), the final-place flag. Transitions: name (the event), the
  * traceability columns (use case / test ref — with a dropdown of the real UC
- * refs so chapter 2 stays consistent), and the arcs as checkbox lists: tick
+ * refs so chapter 3 stays consistent), and the arcs as checkbox lists: tick
  * the input places (preconditions) and output places (postconditions).
  */
 export function PetriInspector() {

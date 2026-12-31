@@ -5,7 +5,7 @@ import { useSdd } from '../store'
 import { sampleDocument } from '../sample'
 
 /**
- * Chapter-6 workspace smoke test — the seeded sample's derived net must
+ * Chapter-7 workspace smoke test — the seeded sample's derived net must
  * render, the toolbar/inspector must edit the model, and the firing
  * simulation must move the marking. (React Flow renders nodes under jsdom;
  * edges have zero dimensions there — arc construction is covered by the pure
@@ -18,19 +18,19 @@ function button(container: HTMLElement, text: string): HTMLButtonElement {
   return found!
 }
 
-describe('Petri workspace (chapter 6)', () => {
+describe('Petri workspace (chapter 7)', () => {
   beforeEach(() => {
     localStorage.clear()
     useSdd.getState().loadDoc(sampleDocument())
   })
 
-  const openChapter6 = (container: HTMLElement) => {
-    fireEvent.click(button(container, '6 · Petri Model'))
+  const openChapter7 = (container: HTMLElement) => {
+    fireEvent.click(button(container, '7 · Petri Model'))
   }
 
   it('renders the derived sample net — 5 places, 6 bars, one token on Created', () => {
     const { container } = render(<App />)
-    openChapter6(container)
+    openChapter7(container)
     const view = container.querySelector('.petri-view')
     expect(view).not.toBeNull()
     // the entry transition is the initial marking, not a bar — 6 of the
@@ -44,7 +44,7 @@ describe('Petri workspace (chapter 6)', () => {
 
   it('adds a place and renames it through the inspector', () => {
     const { container } = render(<App />)
-    openChapter6(container)
+    openChapter7(container)
     fireEvent.click(button(container, '+ Place'))
     expect(useSdd.getState().doc.petri.places).toHaveLength(6)
     const selected = useSdd.getState().selectedPetriPlaceId
@@ -60,7 +60,7 @@ describe('Petri workspace (chapter 6)', () => {
 
   it('fires the net in simulation mode — marking moves, undo restores', () => {
     const { container } = render(<App />)
-    openChapter6(container)
+    openChapter7(container)
     fireEvent.click(button(container, 'Simulate'))
     fireEvent.click(button(container, '▶ Start'))
 
@@ -87,7 +87,7 @@ describe('Petri workspace (chapter 6)', () => {
 
   it('lists the net analysis — the sample\'s choice points show up as infos', () => {
     const { container } = render(<App />)
-    openChapter6(container)
+    openChapter7(container)
     fireEvent.click(button(container, 'Analysis'))
     expect(container.textContent).toContain('Net analysis')
     // Created offers three events, Paid two — each pair is a choice point…

@@ -132,7 +132,7 @@ describe('migrateDocument', () => {
       rules: [],
       machine: { name: 'M', states: [], transitions: [] },
     }
-    // v2 documents predate chapter 3 — migration normalizes them to v3
+    // v2 documents predate chapter 4 (sequence diagrams) — migration normalizes them
     expect(migrateDocument(doc)).toEqual({ ...doc, diagrams: [] })
   })
 

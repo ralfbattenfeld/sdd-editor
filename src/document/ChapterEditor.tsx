@@ -31,9 +31,10 @@ const TOOLS: Tool[] = [
 ]
 
 /**
- * Rich-text editor for the prose chapter (introduction). Chapters 2, 3 and 5
- * are structured editors (use cases, sequence diagrams, rules); chapter 4 has
- * its own state-machine workspace.
+ * Rich-text editor for the prose chapter (introduction). Chapters 3, 4 and 6
+ * are structured editors (use cases, sequence diagrams, rules); chapter 2 has
+ * the data-model workspace, chapter 5 the state-machine workspace and
+ * chapter 7 the Petri workspace.
  * TipTap with the starter kit: headings, lists, bold/italic — enough for a
  * business-analyst spec.
  */

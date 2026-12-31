@@ -9,17 +9,19 @@ import { SequencesChapter } from './document/SequencesChapter'
 import { RulesChapter } from './document/RulesChapter'
 import { StateMachineWorkspace } from './statemachine/StateMachineWorkspace'
 import { PetriWorkspace } from './petrimodel/PetriWorkspace'
+import { DataModelWorkspace } from './datamodel/DataModelWorkspace'
 import { ExportModal } from './statemachine/ExportModal'
 import { DocumentCheckModal } from './DocumentCheckModal'
 import { CouplingMap } from './CouplingMap'
 
 const CHAPTERS: { id: ChapterId; title: string }[] = [
   { id: 'intro', title: '1 · Introduction' },
-  { id: 'usecases', title: '2 · Use Cases' },
-  { id: 'sequences', title: '3 · Sequence Diagrams' },
-  { id: 'statemachine', title: '4 · State Machine' },
-  { id: 'rules', title: '5 · Functional Rules' },
-  { id: 'petri', title: '6 · Petri Model' },
+  { id: 'datamodel', title: '2 · Data Model' },
+  { id: 'usecases', title: '3 · Use Cases' },
+  { id: 'sequences', title: '4 · Sequence Diagrams' },
+  { id: 'statemachine', title: '5 · State Machine' },
+  { id: 'rules', title: '6 · Functional Rules' },
+  { id: 'petri', title: '7 · Petri Model' },
 ]
 
 export default function App() {
@@ -45,7 +47,7 @@ export default function App() {
     if (!file) return
     try {
       const text = await file.text()
-      // JSON (current export), Markdown or AsciiDoc — all five chapters
+      // JSON (current export), Markdown or AsciiDoc — all seven chapters
       const parsed = importDocument(text, file.name)
       if (!parsed) {
         throw new Error('not an SDD document')
@@ -72,7 +74,7 @@ export default function App() {
         <button
           className={`issue-summary ${errorCount > 0 ? 'has-errors' : warningCount > 0 ? 'has-warnings' : ''}`}
           onClick={() => setCheckOpen(true)}
-          title="Open the document check — state machine and cross-chapter consistency"
+          title="Open the document check — data model, state machine, Petri model and cross-chapter consistency"
         >
           {errorCount > 0
             ? `${errorCount} error${errorCount > 1 ? 's' : ''}${warningCount > 0 ? `, ${warningCount} warning${warningCount > 1 ? 's' : ''}` : ''}`
@@ -109,6 +111,7 @@ export default function App() {
         </nav>
 
         <main className="content">
+          {chapter === 'datamodel' && <DataModelWorkspace />}
           {chapter === 'statemachine' && <StateMachineWorkspace />}
           {chapter === 'petri' && <PetriWorkspace />}
           {chapter === 'intro' && (
