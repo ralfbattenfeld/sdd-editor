@@ -1,4 +1,5 @@
-import type { DocumentModel, FunctionalRule, SequenceDiagram, StateMachine, UseCase } from './types'
+import type { DocumentModel, FunctionalRule, PetriModel, SequenceDiagram, StateMachine, UseCase } from './types'
+import { derivePetriFromMachine } from './petri'
 
 /** Does this value have the full current document shape? */
 export function isDocument(value: unknown): value is DocumentModel {
@@ -29,6 +30,19 @@ function ensureDiagrams(doc: DocumentModel): DocumentModel {
 }
 
 /**
+ * Documents predating chapter 6 get an independent Petri model *derived from
+ * their state machine* (the standard FSM → 1-safe-net embedding) — the new
+ * chapter is immediately usable, and from then on lives its own life.
+ */
+function ensurePetri(doc: DocumentModel): DocumentModel {
+  const petri = (doc as { petri?: PetriModel }).petri
+  if (!petri || !Array.isArray(petri.places) || !Array.isArray(petri.transitions)) {
+    doc.petri = derivePetriFromMachine(doc.machine)
+  }
+  return doc
+}
+
+/**
  * Migration of documents stored under the old v1 layout, where chapters 2
  * (use cases) and 4 (rules) were free-form HTML.
  *
@@ -51,7 +65,7 @@ export function migrateDocument(raw: unknown): DocumentModel | null {
     typeof doc.machine === 'object' &&
     Array.isArray((doc.machine as StateMachine).states)
   ) {
-    return ensureDiagrams(doc as unknown as DocumentModel)
+    return ensurePetri(ensureDiagrams(doc as unknown as DocumentModel))
   }
 
   // v1 shape: { title, chapters: { intro, usecases, rules }, machine }
@@ -68,6 +82,7 @@ export function migrateDocument(raw: unknown): DocumentModel | null {
     diagrams: [],
     rules: parseRulesHtml(typeof chapters.rules === 'string' ? chapters.rules : ''),
     machine,
+    petri: derivePetriFromMachine(machine),
   }
 }
 

@@ -7,7 +7,7 @@
  *    case that verifies it (traceability columns of the transition table).
  */
 
-export type ChapterId = 'intro' | 'usecases' | 'sequences' | 'statemachine' | 'rules'
+export type ChapterId = 'intro' | 'usecases' | 'sequences' | 'statemachine' | 'rules' | 'petri'
 
 /** Pseudo source id for entry transitions (`[*] --> state`). */
 export const START_ID = '__start__'
@@ -162,6 +162,50 @@ export interface DocumentModel {
   machine: StateMachine
   /** Chapter 5 — structured functional rules. */
   rules: FunctionalRule[]
+  /** Chapter 6 — the independent Petri model (places, transitions, marking). */
+  petri: PetriModel
+}
+
+/**
+ * A place of the Petri model (chapter 6) — the circle. Holds tokens; the
+ * token distribution (the *marking*) is the system's state. `tokens` is the
+ * count in the *initial* marking.
+ */
+export interface PetriPlace {
+  id: string
+  name: string
+  description: string
+  /** Tokens in the initial marking (0 or more). */
+  tokens: number
+  /** End place — tokens arriving here complete the process (no deadlock note). */
+  final: boolean
+  position: { x: number; y: number }
+}
+
+/**
+ * A transition of the Petri model (chapter 6) — the bar. Fires when *every*
+ * input place holds a token: firing consumes one token from each input and
+ * produces one on each output (arcs are unweighted in this prototype).
+ */
+export interface PetriTransition {
+  id: string
+  /** The event that fires the transition (required). */
+  name: string
+  /** Ids of the input places — the preconditions. */
+  input: string[]
+  /** Ids of the output places — the postconditions. */
+  output: string[]
+  /** Traceability: the use case this event belongs to (e.g. `UC-01`). */
+  useCase: string
+  /** Traceability: the test case that verifies this event (e.g. `TC-01`). */
+  testRef: string
+}
+
+export interface PetriModel {
+  /** Net name, e.g. "Order lifecycle (petri)". */
+  name: string
+  places: PetriPlace[]
+  transitions: PetriTransition[]
 }
 
 export type IssueSeverity = 'error' | 'warning' | 'info'
@@ -177,7 +221,8 @@ export interface Issue {
   transitionIds: string[]
   /**
    * Ids of the non-canvas entities an issue is about (use case, rule,
-   * sequence diagram) — for inline highlighting in the chapter views.
+   * sequence diagram) — for inline highlighting in the chapter views — and,
+   * for chapter 6, the place/transition ids of the Petri model.
    */
   targetIds?: string[]
 }

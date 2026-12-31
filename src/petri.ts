@@ -1,6 +1,6 @@
 import { START_ID } from './types'
 import { defaultStartStateId } from './simulation'
-import type { StateMachine } from './types'
+import type { PetriModel, StateMachine } from './types'
 
 /**
  * The Petri view of chapter 4 — a state machine *is* a 1-safe Petri net, so
@@ -159,4 +159,89 @@ export function buildPetriNet(m: StateMachine): PetriNet {
     arcs,
     initialMarking: start ? [`pl-${start}`] : [],
   }
+}
+
+/**
+ * Derive an independent Petri model (chapter 6) from a state machine — the
+ * standard embedding of a finite state machine into 1-safe Petri nets:
+ *
+ *   state       → place (initial states carry one token)
+ *   transition  → transition with one input and one output place
+ *   entry ([*]) → dropped: its effect *is* the initial marking
+ *
+ * Used to seed the chapter for documents that predate it (migration), for
+ * the sample, and for files exported before chapter 6 existed. The result is
+ * a normal, fully editable model — afterwards the two chapters live their
+ * own lives (the Petri model can express concurrency the FSM cannot).
+ */
+export function derivePetriFromMachine(m: StateMachine): PetriModel {
+  const start = defaultStartStateId(m)
+  const known = new Set(m.states.map(s => s.id))
+  const places = m.states.map((s, i) => ({
+    id: `pl-${s.id}`,
+    name: s.name,
+    description: s.description,
+    tokens: (start ? s.id === start : s.initial) ? 1 : 0,
+    final: s.final,
+    // Rough placement so the derived net is not a pile at (0,0); the user
+    // (or Auto layout) fixes it up.
+    position: { x: 80 + (i % 4) * 300, y: 120 + Math.floor(i / 4) * 220 },
+  }))
+  // Transitions referencing unknown states would dangle in the net — the
+  // machine validation already flags them, so the derivation drops the bad
+  // arc instead of importing the error. The arc endpoints are *place* ids
+  // (`pl-<stateId>`), never the raw state ids.
+  const transitions = m.transitions
+    .filter(t => t.source !== START_ID)
+    .map(t => ({
+      id: `pt-${t.id}`,
+      name: t.trigger,
+      input: known.has(t.source) ? [`pl-${t.source}`] : [],
+      output: known.has(t.target) ? [`pl-${t.target}`] : [],
+      useCase: t.useCase,
+      testRef: t.testRef,
+    }))
+  return { name: `${m.name} (petri)`, places, transitions }
+}
+
+/**
+ * Where the transition bars of an *independent* model sit: transitions carry
+ * no position of their own — the bar is drawn at the centroid of its input and
+ * output places, spread vertically when several bars share a spot, and pushed
+ * to the side of the circle for self-loops. Shared by the chapter-6 canvas
+ * and the PNML export, so both show (and publish) the same layout.
+ */
+export function deriveTransitionPositions(net: PetriModel): Record<string, { x: number; y: number }> {
+  const centreOf = (id: string) => {
+    const p = net.places.find(pl => pl.id === id)
+    return p ? { x: p.position.x + PETRI_PLACE_SIZE / 2, y: p.position.y + PETRI_PLACE_SIZE / 2 } : undefined
+  }
+  const bySpot = new Map<string, number>()
+  const positions: Record<string, { x: number; y: number }> = {}
+  net.transitions.forEach((t, i) => {
+    const centres = [...t.input, ...t.output].map(centreOf).filter((c): c is { x: number; y: number } => !!c)
+    let centre: { x: number; y: number }
+    if (centres.length > 0) {
+      centre = {
+        x: centres.reduce((sum, c) => sum + c.x, 0) / centres.length,
+        y: centres.reduce((sum, c) => sum + c.y, 0) / centres.length,
+      }
+      // Self-loop (every connected place is the same one): the bar would sit
+      // inside the circle — move it to the right, like chapter 4's view does.
+      const allSame = [...t.input, ...t.output].every(id => id === t.input[0]) && t.input.length > 0
+      if (allSame) centre.x += SIDE_OFFSET
+    } else {
+      // No connected place (unknown references — flagged by the analysis):
+      // park the bar on the same grid the places use.
+      centre = { x: 80 + (i % 4) * 300 + 150, y: 100 + Math.floor(i / 4) * 220 + 110 }
+    }
+    const spot = `${Math.round(centre.x / 60)}:${Math.round(centre.y / 60)}`
+    const n = bySpot.get(spot) ?? 0
+    bySpot.set(spot, n + 1)
+    positions[t.id] = {
+      x: Math.round(centre.x - PETRI_BAR_W / 2),
+      y: Math.round(centre.y - PETRI_BAR_H / 2 + n * SPREAD),
+    }
+  })
+  return positions
 }

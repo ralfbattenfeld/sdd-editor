@@ -4,7 +4,7 @@ import App from './App'
 
 // Smoke test: the whole app must render without throwing (catches blank pages).
 describe('App smoke', () => {
-  it('renders all five chapters', () => {
+  it('renders all six chapters', () => {
     localStorage.clear()
     const { container } = render(<App />)
     expect(container.textContent).toContain('SDD chapters')

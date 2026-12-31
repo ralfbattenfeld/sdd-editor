@@ -3,9 +3,9 @@
 Interactive authoring UI for **spec-driven development (SDD) documents**, aimed at
 business analysts. It follows the conventions of the [`my-sdd`](../my-sdd) templates:
 a functional spec with the chapters **1) Introduction · 2) Use Cases · 3) Sequence
-Diagrams · 4) State machine · 5) Functional Rules**, transitions in the notation
-`trigger [guard] / action`, and traceability from every transition to the use case
-and test case that own it.
+Diagrams · 4) State machine · 5) Functional Rules · 6) Petri model**, transitions in
+the notation `trigger [guard] / action`, and traceability from every transition to
+the use case and test case that own it.
 
 > Prototype / spike — not production software. Everything is client-side; the
 > document is persisted in the browser's localStorage.
@@ -64,6 +64,13 @@ npm test
 - **Chapter 5 · Functional Rules** — *structured* table (Rule ID | Description
   | Source), BR-/NFR- refs, reorderable; an **Exercised by** column derived
   from chapter 2's rule references.
+- **Chapter 6 · Petri Model** — an **independent, editable Petri net**: its own
+  places (circles with initial tokens), transitions (bars) and arcs, with a
+  **firing simulation** and a **reachable-state-space analysis** (deadlocks,
+  impossible joins, choice points). It can start as the embedding of the
+  chapter-4 machine (*From state machine*) and then lives its own life — the
+  net can express concurrency and synchronization a single-token state machine
+  cannot. **Export PNML** hands the net to Renew / WoPeR / CPN Tools.
 - Cross-chapter linking: the transition table's *Use case* column suggests the
   chapter-2 UC refs (datalist), so canvas, table and use cases stay consistent.
 - The document title, all chapter content and the state machine auto-save to
@@ -71,7 +78,8 @@ npm test
   move documents in and out.
   Older documents are **migrated automatically** on load (`src/migrate.ts`) —
   v1 (chapters 2/5 as free HTML) is parsed into the structured model, v2 (no
-  sequence-diagram chapter) gets an empty chapter 3. Nothing is lost.
+  sequence-diagram chapter) gets an empty chapter 3, documents predating
+  chapter 6 get a Petri model derived from the state machine. Nothing is lost.
 - Seeded with the `my-sdd` worked example (order lifecycle: Created → Paid →
   Shipped → Delivered / Cancelled, transitions T-01…T-07 including the
   self-loop "Order cancelled after payment → rejected", use cases UC-01…UC-03,
@@ -126,6 +134,50 @@ npm test
   (`buildPetriNet` is a pure function over the model), so it can never drift
   from the machine.
 
+**Petri model workspace (chapter 6)**
+
+The independent net — the full Option B. Same layout as chapter 4 (canvas
+above, resizable panel below), three tabs plus toolbar actions:
+
+- **Canvas** (React Flow): places are circles (double ring = **end place** —
+  tokens arriving there complete the process), transitions are bars at the
+  centroid of their connected places, arcs are place→bar / bar→place. Drag
+  places; click nodes to select. The token shows the marking: one dot, or a
+  count badge when a place holds several tokens.
+- **Editing**: *+ Place* / *+ Transition* in the toolbar; the **inspector**
+  edits the selection — places (name, description, **initial tokens**, end
+  place), transitions (name, use-case ref with a datalist of the real UC refs,
+  test ref) and the **arcs as checkbox lists** (input places = preconditions,
+  output places = postconditions). *Auto layout* grids the places; *From state
+  machine* replaces the net with the standard embedding of chapter 4 (one-shot,
+  with a confirmation — after that the chapters live their own lives); old
+  documents predating the chapter get exactly that derivation on migration.
+- **Firing semantics** (unweighted arcs): a transition is *enabled* when every
+  input place holds a token; firing consumes one token from each input and
+  produces one on each output. **Simulate**: start from the initial marking,
+  click green (enabled) transitions — on the canvas or in the panel — watch
+  the marking move, `Undo` / `Stop` any time. The panel shows the live
+  marking, the firing log, and the two verdicts that matter: **✓ Process
+  complete** (every token in an end place, nothing enabled) or **Dead end**
+  (nothing enabled while tokens sit outside end places).
+- **Analysis tab** — live, on every edit, as part of the document check:
+  structural sanity (names, unknown place refs, token producers/consumers,
+  duplicate names), **deadlocks**, **joins that can never complete**,
+  never-enabled transitions, **choice points** (two transitions competing for
+  one place — info, because choice is native to Petri nets) and **token
+  accumulation** on resources. The engine explores the full reachable state
+  space (BFS over markings, capped at 2000) — `analyzePetri` is a pure
+  function (`src/petrianalysis.ts`), and click-to-focus selects the offending
+  place/transition on the canvas.
+- **Export PNML** — the net as PNML 2.0 (`ptnet` grammar: places with
+  `<initialMarker>`, transitions, unweighted arcs, graphics positions) for
+  Renew, WoPeR, CPN Tools and friends (`src/pnml.ts`). The end-place flag is
+  an editor annotation — PNML's ptnet grammar has no such notion.
+- Chapter 6 travels in the Markdown/AsciiDoc exports (`## 6. Petri Model` —
+  places table with initial tokens, transitions table with **place names** in
+  the arc columns); files predating the chapter import with a net derived from
+  the machine.
+
 **Verification checks**
 
 | Check | Severity |
@@ -144,7 +196,8 @@ npm test
 
 **Document check — cross-chapter consistency**
 
-The state machine is verified *within itself*; the **document check** verifies
+The state machine is verified *within itself*, the Petri model by a
+reachable-state-space analysis (chapter 6), and the **document check** verifies
 *between* the chapters, so the definitions stay consistent with each other.
 Every issue carries the chapter to fix; click the summary in the top bar to
 open it, then *Show* (canvas) or *Go to …* (chapter). Issues are also flagged
@@ -158,6 +211,7 @@ inline: the offending UC ref / rule ref / diagram turns red in its chapter.
 | Business rule (BR-) exercised by no use case | warning |
 | Non-functional rule not linked from any use case | info |
 | Transition's *Use case* column names a use case that does not exist | error |
+| Petri transition's use-case reference names a use case that does not exist | error |
 | Sequence diagram's use-case link names a use case that does not exist | error |
 | Sequence diagram without participants / dangling messages | warning / error |
 | Diagram missing the linked use case's primary actor among its lifelines | info |
@@ -191,7 +245,7 @@ diagrams, transitions grouped in a band under the use cases they trigger):
 **Export / Save / Load — Markdown & AsciiDoc**
 
 - **Markdown** and **AsciiDoc** tabs in the *Export…* dialog produce the
-  **whole specification in one file** — all five chapters:
+  **whole specification in one file** — all six chapters:
   1. Introduction (the rich-text chapter, converted),
   2. Use Cases — opens with a **PlantUML use case diagram** block (actors →
      use cases), then each UC's field table, goal, preconditions, main-flow
@@ -205,11 +259,15 @@ diagrams, transitions grouped in a band under the use cases they trigger):
      hand-written files,
   4. State Machine (a PlantUML block **plus** the my-sdd transition table —
      the table is authoritative on import),
-  5. Functional Rules (Rule ID | Description | Source).
+  5. Functional Rules (Rule ID | Description | Source),
+  6. Petri Model (places with their initial tokens, transitions with the
+     arc columns as **place names** — unknown names in a hand-written file
+     create the place on import).
   The embedded diagrams are **derived** — the importers regenerate them from
   the use cases / diagrams / machine, so they never round-trip as stale data.
   Chapters are located by heading *name*, so files exported before chapter 3
-  existed (state machine numbered 3) still load.
+  existed (state machine numbered 3) still load — and files predating
+  chapter 6 import with a Petri model derived from the machine.
 - **Download** saves `<title>.md` / `<title>.adoc`; *Document JSON* stays
   available for the full-fidelity round-trip.
 - **Load…** (top bar) reads `.json`, `.md` or `.adoc` back into the editor —
@@ -249,6 +307,8 @@ src/
 ├── validation.ts     # state machine verification rules (pure functions over the model)
 ├── crosscheck.ts     # cross-chapter consistency checks (UC ↔ rules ↔ transitions ↔ diagrams)
 ├── petri.ts          # Petri-net derivation of the state machine (pure: places, bars, arcs, marking)
+├── petrianalysis.ts  # chapter 6: firing semantics + reachable-state-space analysis (pure)
+├── pnml.ts           # chapter 6: PNML 2.0 export (Renew / WoPeR / CPN Tools)
 ├── DocumentCheckModal.tsx # the document check — all issues grouped by chapter
 ├── coupling.ts       # coupling-map graph builder (pure: entities, wires, deterministic layout)
 ├── CouplingMap.tsx   # full-screen React Flow view of the coupling graph
@@ -277,6 +337,12 @@ src/
     ├── SimulationPanel.tsx       # event-by-event walk with log
     ├── RenderedDiagram.tsx       # live PlantUML rendering (Kroki)
     └── ExportModal.tsx           # Markdown / AsciiDoc / PlantUML / Mermaid / JSON export
+└── petrimodel/
+    ├── PetriWorkspace.tsx        # toolbar + canvas + bottom panel layout (chapter 6)
+    ├── PetriCanvas.tsx           # React Flow: places, bars, arcs, live marking, fire-on-click
+    ├── PetriInspector.tsx        # edit selected place / transition / arcs (checkbox lists)
+    ├── PetriSimPanel.tsx         # firing simulation: marking, log, undo, dead-end verdicts
+    └── PetriAnalysisPanel.tsx    # net analysis issues, click-to-focus
 ```
 
 Key decisions:

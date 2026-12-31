@@ -1,12 +1,16 @@
 import { create } from 'zustand'
 import { START_ID } from './types'
 import type {
-  ChapterId, DocumentModel, FunctionalRule, Issue, SeqMessage, SeqParticipant,
-  SequenceDiagram, SimLogEntry, SmState, SmTransition, StateMachine, UseCase,
+  ChapterId, DocumentModel, FunctionalRule, Issue, PetriModel, PetriPlace,
+  PetriTransition, SeqMessage, SeqParticipant, SequenceDiagram, SimLogEntry,
+  SmState, SmTransition, StateMachine, UseCase,
 } from './types'
 import { isDocument, migrateDocument } from './migrate'
 import { sampleDocument } from './sample'
 import { validateDocument } from './crosscheck'
+import { derivePetriFromMachine } from './petri'
+import { fire, initialMarking } from './petrianalysis'
+import type { Marking } from './petrianalysis'
 import type { ParsedSequenceDiagram } from './seqimport'
 
 const STORAGE_KEY = 'sdd-editor-prototype:v1'
@@ -72,6 +76,20 @@ export interface SimState {
 }
 
 const IDLE_SIM: SimState = { running: false, currentStateId: null, lastTransitionId: null, log: [] }
+
+/**
+ * Runtime state of the Petri firing simulation (chapter 6) — the current
+ * marking plus the firing history for Undo. Not part of the document model.
+ */
+export interface PetriSimState {
+  running: boolean
+  marking: Marking
+  /** Marking *before* each firing, oldest first — the Undo stack. */
+  history: Array<{ marking: Marking; transitionId: string }>
+  log: Array<{ id: string; transitionId: string; name: string }>
+}
+
+const IDLE_PETRI_SIM: PetriSimState = { running: false, marking: {}, history: [], log: [] }
 
 export interface FocusRequest {
   kind: 'state' | 'transition'
@@ -144,6 +162,30 @@ export interface SddStore {
   simUndo(): void
   stopSimulation(): void
 
+  // --- chapter 6: the independent Petri model -------------------------------
+  selectedPetriPlaceId: string | null
+  selectedPetriTransitionId: string | null
+  petriSim: PetriSimState
+
+  setPetriName(name: string): void
+  selectPetriPlace(id: string | null): void
+  selectPetriTransition(id: string | null): void
+  addPetriPlace(): void
+  updatePetriPlace(id: string, patch: Partial<Omit<PetriPlace, 'id' | 'position'>>): void
+  removePetriPlace(id: string): void
+  setPetriPlacePosition(id: string, position: { x: number; y: number }): void
+  addPetriTransition(partial?: Partial<PetriTransition>): void
+  updatePetriTransition(id: string, patch: Partial<Omit<PetriTransition, 'id'>>): void
+  removePetriTransition(id: string): void
+  autoLayoutPetri(): void
+  /** One-shot: replace the model with the embedding of the current machine. */
+  derivePetriFromStateMachine(): void
+
+  startPetriSim(): void
+  petriFire(transitionId: string): void
+  petriSimUndo(): void
+  stopPetriSim(): void
+
   focusIssue(issue: Issue): void
   loadDoc(doc: DocumentModel): void
   resetSample(): void
@@ -168,6 +210,10 @@ export const useSdd = create<SddStore>()((set, get) => {
       diagrams: get().doc.diagrams.map(d => (d.id === diagramId ? fn(d) : d)),
     })
   }
+  /** Convenience: apply a function to the Petri model of chapter 6. */
+  const withPetri = (fn: (p: PetriModel) => PetriModel) => {
+    commit({ ...get().doc, petri: fn(get().doc.petri) })
+  }
 
   return {
     doc: initialDoc,
@@ -175,6 +221,9 @@ export const useSdd = create<SddStore>()((set, get) => {
     sideTab: 'inspector',
     selectedStateId: null,
     selectedTransitionId: null,
+    selectedPetriPlaceId: null,
+    selectedPetriTransitionId: null,
+    petriSim: IDLE_PETRI_SIM,
     issues: validateDocument(initialDoc),
     focus: null,
     exportOpen: false,
@@ -499,6 +548,149 @@ export const useSdd = create<SddStore>()((set, get) => {
 
     stopSimulation: () => set({ sim: IDLE_SIM }),
 
+    // --- chapter 6: the independent Petri model -------------------------------
+
+    setPetriName: name => withPetri(p => ({ ...p, name })),
+
+    selectPetriPlace: id => set(s => ({
+      selectedPetriPlaceId: id,
+      selectedPetriTransitionId: id ? null : s.selectedPetriTransitionId,
+    })),
+
+    selectPetriTransition: id => set(s => ({
+      selectedPetriTransitionId: id,
+      selectedPetriPlaceId: id ? null : s.selectedPetriPlaceId,
+    })),
+
+    addPetriPlace: () => {
+      const index = get().doc.petri.places.length
+      const place: PetriPlace = {
+        id: uid('pl'),
+        name: `Place ${index + 1}`,
+        description: '',
+        tokens: 0,
+        final: false,
+        position: { x: 80 + (index % 4) * 300, y: 100 + Math.floor(index / 4) * 220 },
+      }
+      withPetri(p => ({ ...p, places: [...p.places, place] }))
+      set({ selectedPetriPlaceId: place.id, selectedPetriTransitionId: null })
+    },
+
+    updatePetriPlace: (id, patch) =>
+      withPetri(p => ({
+        ...p,
+        places: p.places.map(pl => (pl.id === id ? { ...pl, ...patch } : pl)),
+      })),
+
+    removePetriPlace: id => {
+      withPetri(p => ({
+        ...p,
+        places: p.places.filter(pl => pl.id !== id),
+        // arcs referencing the place die with it — no dangling references
+        transitions: p.transitions.map(t => ({
+          ...t,
+          input: t.input.filter(x => x !== id),
+          output: t.output.filter(x => x !== id),
+        })),
+      }))
+      set(s => ({
+        selectedPetriPlaceId: s.selectedPetriPlaceId === id ? null : s.selectedPetriPlaceId,
+        // a running simulation references the removed marking — reset it
+        petriSim: s.petriSim.running ? IDLE_PETRI_SIM : s.petriSim,
+      }))
+    },
+
+    setPetriPlacePosition: (id, position) =>
+      withPetri(p => ({
+        ...p,
+        places: p.places.map(pl => (pl.id === id ? { ...pl, position } : pl)),
+      })),
+
+    addPetriTransition: partial => {
+      const transition: PetriTransition = {
+        id: uid('pt'),
+        name: '',
+        input: [],
+        output: [],
+        useCase: '',
+        testRef: '',
+        ...partial,
+      }
+      withPetri(p => ({ ...p, transitions: [...p.transitions, transition] }))
+      set({ selectedPetriTransitionId: transition.id, selectedPetriPlaceId: null })
+    },
+
+    updatePetriTransition: (id, patch) =>
+      withPetri(p => ({ ...p, transitions: p.transitions.map(t => (t.id === id ? { ...t, ...patch } : t)) })),
+
+    removePetriTransition: id => {
+      withPetri(p => ({ ...p, transitions: p.transitions.filter(t => t.id !== id) }))
+      set(s => ({
+        selectedPetriTransitionId: s.selectedPetriTransitionId === id ? null : s.selectedPetriTransitionId,
+        petriSim: s.petriSim.running ? IDLE_PETRI_SIM : s.petriSim,
+      }))
+    },
+
+    /** Grid layout for the places; the transition bars follow their inputs
+     *  (derived in the canvas — transitions carry no position). */
+    autoLayoutPetri: () => {
+      const positions: Record<string, { x: number; y: number }> = {}
+      get().doc.petri.places.forEach((pl, i) => {
+        positions[pl.id] = { x: 80 + (i % 4) * 300, y: 100 + Math.floor(i / 4) * 220 }
+      })
+      withPetri(p => ({
+        ...p,
+        places: p.places.map(pl => ({ ...pl, position: positions[pl.id] ?? pl.position })),
+      }))
+    },
+
+    startPetriSim: () => set({
+      petriSim: {
+        running: true,
+        marking: initialMarking(get().doc.petri),
+        history: [],
+        log: [],
+      },
+    }),
+
+    petriFire: transitionId => set(s => {
+      if (!s.petriSim.running) return s
+      const transition = s.doc.petri.transitions.find(t => t.id === transitionId)
+      if (!transition) return s
+      const next = fire(s.petriSim.marking, transition)
+      if (!next) return s // not enabled — firing changes nothing
+      return {
+        petriSim: {
+          running: true,
+          marking: next,
+          history: [...s.petriSim.history, { marking: s.petriSim.marking, transitionId }],
+          log: [...s.petriSim.log, { id: uid('psim'), transitionId, name: transition.name }],
+        },
+      }
+    }),
+
+    petriSimUndo: () => set(s => {
+      const last = s.petriSim.history[s.petriSim.history.length - 1]
+      if (!last) return s
+      return {
+        petriSim: {
+          ...s.petriSim,
+          marking: last.marking,
+          history: s.petriSim.history.slice(0, -1),
+          log: s.petriSim.log.slice(0, -1),
+        },
+      }
+    }),
+
+    stopPetriSim: () => set({ petriSim: IDLE_PETRI_SIM }),
+
+    /** One-shot re-derivation from the machine — afterwards the two chapters
+     *  live their own lives (the caller confirms when the net has content). */
+    derivePetriFromStateMachine: () => {
+      withPetri(() => derivePetriFromMachine(get().doc.machine))
+      set({ selectedPetriPlaceId: null, selectedPetriTransitionId: null, petriSim: IDLE_PETRI_SIM })
+    },
+
     focusIssue: issue => {
       if (issue.stateIds.length > 0) {
         const id = issue.stateIds[0]
@@ -506,17 +698,32 @@ export const useSdd = create<SddStore>()((set, get) => {
       } else if (issue.transitionIds.length > 0) {
         const id = issue.transitionIds[0]
         set({ selectedTransitionId: id, selectedStateId: null, focus: { kind: 'transition', id, ts: Date.now() } })
+      } else if (issue.chapter === 'petri' && (issue.targetIds?.length ?? 0) > 0) {
+        // Petri issues target place/transition ids of chapter 6 — pick the
+        // first one that still exists and select it on the Petri canvas.
+        const petri = get().doc.petri
+        const targetIds = issue.targetIds ?? []
+        const placeId = targetIds.find(id => petri.places.some(p => p.id === id))
+        const transitionId = targetIds.find(id => petri.transitions.some(t => t.id === id))
+        if (placeId) set({ selectedPetriPlaceId: placeId, selectedPetriTransitionId: null })
+        else if (transitionId) set({ selectedPetriTransitionId: transitionId, selectedPetriPlaceId: null })
       }
     },
 
     loadDoc: doc => {
       commit(doc)
-      set({ selectedStateId: null, selectedTransitionId: null, focus: null })
+      set({
+        selectedStateId: null, selectedTransitionId: null, focus: null,
+        selectedPetriPlaceId: null, selectedPetriTransitionId: null, petriSim: IDLE_PETRI_SIM,
+      })
     },
 
     resetSample: () => {
       commit(sampleDocument())
-      set({ selectedStateId: null, selectedTransitionId: null, focus: null })
+      set({
+        selectedStateId: null, selectedTransitionId: null, focus: null,
+        selectedPetriPlaceId: null, selectedPetriTransitionId: null, petriSim: IDLE_PETRI_SIM,
+      })
     },
   }
 })

@@ -148,6 +148,7 @@ describe('layout and edge cases', () => {
       diagrams: [],
       rules: [],
       machine: { name: 'M', states: [], transitions: [] },
+      petri: { name: '', places: [], transitions: [] },
     }
     const { nodes, edges } = buildCouplingGraph(doc, validateDocument(doc))
     expect(nodes.every(n => n.kind === 'header')).toBe(true)

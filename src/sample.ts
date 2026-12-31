@@ -1,13 +1,16 @@
-import type { DocumentModel } from './types'
+import { derivePetriFromMachine } from './petri'
+import type { DocumentModel, PetriModel } from './types'
 
 /**
  * Sample document seeded from `my-sdd/examples/order-lifecycle.md` —
  * the worked example of the functional-spec template. Chapters 2, 3 and 5 are
  * structured (use cases, sequence diagrams, business rules); the UC/BR
- * references tie them to the state machine's transition columns.
+ * references tie them to the state machine's transition columns. Chapter 6's
+ * Petri model is derived from the machine (the standard embedding) — it shows
+ * the same lifecycle in token-flow notation, conflicts included.
  */
 export function sampleDocument(): DocumentModel {
-  return {
+  const doc: Omit<DocumentModel, 'petri'> = {
     title: 'Functional Specification: Order Lifecycle',
     intro: `
 <h2>Overview</h2>
@@ -154,5 +157,25 @@ trigger each event.</p>
         { id: 't-07', source: 'st-paid', target: 'st-paid', trigger: 'Order cancelled', guard: '', action: 'Rejected — after payment, cancellation goes to support', useCase: 'UC-02', testRef: 'TC-07' },
       ],
     },
+  }
+  // Chapter 6: derive the Petri model from the machine — the standard
+  // FSM → 1-safe-net embedding — with ids remapped to the sequential scheme
+  // the file importers assign, so export → import stays deep-equal.
+  return { ...doc, petri: stablePetriIds(derivePetriFromMachine(doc.machine)) }
+}
+
+/** `pl-<stateId>` / `pt-<transitionId>` → `pl-01…` / `pt-01…` (order-preserving). */
+function stablePetriIds(petri: PetriModel): PetriModel {
+  const placeIds = new Map(petri.places.map((p, i) => [p.id, `pl-${String(i + 1).padStart(2, '0')}`]))
+  const transitionIds = new Map(petri.transitions.map((t, i) => [t.id, `pt-${String(i + 1).padStart(2, '0')}`]))
+  return {
+    ...petri,
+    places: petri.places.map(p => ({ ...p, id: placeIds.get(p.id)! })),
+    transitions: petri.transitions.map(t => ({
+      ...t,
+      id: transitionIds.get(t.id)!,
+      input: t.input.map(id => placeIds.get(id) ?? id),
+      output: t.output.map(id => placeIds.get(id) ?? id),
+    })),
   }
 }

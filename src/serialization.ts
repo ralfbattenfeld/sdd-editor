@@ -1,22 +1,26 @@
 import { START_ID, SEQ_PARTICIPANT_KINDS } from './types'
 import type {
-  DocumentModel, FunctionalRule, SeqMessage, SeqMessageKind, SeqParticipant,
-  SeqParticipantKind, SequenceDiagram, SmState, SmTransition, StateMachine, UseCase,
+  DocumentModel, FunctionalRule, PetriModel, PetriPlace, PetriTransition,
+  SeqMessage, SeqMessageKind, SeqParticipant, SeqParticipantKind, SequenceDiagram,
+  SmState, SmTransition, StateMachine, UseCase,
 } from './types'
 import { toPlantUml, toSequencePlantUml, toUseCasePlantUml } from './exporters'
 import { parseSequencePlantUml } from './seqimport'
 import { autoLayoutPositions } from './layout'
+import { derivePetriFromMachine } from './petri'
 import { asciiDocToHtml, htmlToAsciiDoc, htmlToMarkdown, markdownToHtml } from './richtext'
 import { isDocument, migrateDocument } from './migrate'
 
 /**
  * Whole-document serialization: every chapter (1 Introduction, 2 Use Cases,
- * 3 Sequence Diagrams, 4 State Machine, 5 Functional Rules) in one Markdown
- * or AsciiDoc file, following the structure of the my-sdd templates, plus
- * importers that read the files back into the document model (round-trip).
+ * 3 Sequence Diagrams, 4 State Machine, 5 Functional Rules, 6 Petri Model)
+ * in one Markdown or AsciiDoc file, following the structure of the my-sdd
+ * templates, plus importers that read the files back into the document model
+ * (round-trip).
  *
  * Chapters are located by their heading *name*, not their number — files
- * exported before chapter 3 existed (state machine numbered 3) still import.
+ * exported before chapter 3 existed (state machine numbered 3) still import,
+ * and files predating chapter 6 get a Petri model derived from the machine.
  *
  * The state machine travels twice on purpose: as a PlantUML block (the
  * diagram, renderable by any PlantUML tool) and as the my-sdd transition
@@ -264,6 +268,95 @@ function buildRules(rows: string[][]): FunctionalRule[] {
     description: (row[1] ?? '').trim(),
     source: (row[2] ?? '').trim(),
   }))
+}
+
+/* ================= chapter 6 (petri model) builder ================= */
+
+/** Truthy spellings of the "Final" column — anything else is false. */
+const PETRI_FINAL_TRUE = new Set(['yes', 'true', 'x', '1', 'final', 'end'])
+
+/**
+ * Build the Petri model from the chapter-6 tables. Places are keyed by name
+ * (like the state machine's transitions); unknown names in the arc columns
+ * create the place on demand, so hand-written files still import. Ids follow
+ * the sequential `pl-NN` / `pt-NN` scheme — the same one the sample uses — so
+ * export → import stays deep-equal.
+ *
+ * placeRows: Place | Initial tokens | Final | Description
+ * transRows: # | Transition | Input places | Output places | Use case | Test ref
+ */
+function buildPetri(netName: string, placeRows: string[][], transRows: string[][]): PetriModel {
+  const places: PetriPlace[] = []
+  const idByName = new Map<string, string>()
+
+  const addPlace = (name: string): PetriPlace => {
+    const place: PetriPlace = {
+      id: `pl-${String(places.length + 1).padStart(2, '0')}`,
+      name,
+      description: '',
+      tokens: 0,
+      final: false,
+      position: { x: 0, y: 0 }, // laid out below — files carry no positions
+    }
+    places.push(place)
+    idByName.set(name.trim().toLowerCase(), place.id)
+    return place
+  }
+
+  for (const row of placeRows) {
+    // columns: Place | Initial tokens | Final | Description
+    const name = (row[0] ?? '').trim()
+    if (!name) continue
+    const tokens = Math.max(0, Math.trunc(Number.parseInt((row[1] ?? '').trim(), 10) || 0))
+    const final = PETRI_FINAL_TRUE.has((row[2] ?? '').trim().toLowerCase())
+    const description = (row[3] ?? '').trim()
+    const existing = places.find(p => p.id === idByName.get(name.toLowerCase()))
+    if (existing) {
+      // duplicate row for a known place — keep the first, note the collision
+      existing.description = existing.description || description
+      continue
+    }
+    const place = addPlace(name)
+    place.tokens = tokens
+    place.final = final
+    place.description = description
+  }
+
+  const resolve = (cell: string): string => {
+    const name = cell.trim()
+    const existing = idByName.get(name.toLowerCase())
+    if (existing) return existing
+    return addPlace(name).id
+  }
+
+  const transitions: PetriTransition[] = transRows.map((row, i) => {
+    // columns: # | Transition | Input places | Output places | Use case | Test ref
+    const splitNames = (cell: string) =>
+      cell.split(',').map(s => s.trim()).filter(s => s.length > 0).map(resolve)
+    return {
+      id: `pt-${String(i + 1).padStart(2, '0')}`,
+      name: (row[1] ?? '').trim(),
+      input: splitNames(row[2] ?? ''),
+      output: splitNames(row[3] ?? ''),
+      useCase: (row[4] ?? '').trim(),
+      testRef: (row[5] ?? '').trim(),
+    }
+  })
+
+  const petri: PetriModel = { name: netName, places, transitions }
+  // Files carry no positions — lay the places out on a grid.
+  const positions = autoLayoutPetriGrid(places.length)
+  for (const place of petri.places) place.position = positions[place.id] ?? { x: 0, y: 0 }
+  return petri
+}
+
+/** Same grid the store's auto-layout uses — imported nets look like added ones. */
+function autoLayoutPetriGrid(count: number): Record<string, { x: number; y: number }> {
+  const positions: Record<string, { x: number; y: number }> = {}
+  for (let i = 0; i < count; i += 1) {
+    positions[`pl-${String(i + 1).padStart(2, '0')}`] = { x: 80 + (i % 4) * 300, y: 100 + Math.floor(i / 4) * 220 }
+  }
+  return positions
 }
 
 /* ================= chapter 3 (sequence diagrams) builders ================= */
@@ -516,6 +609,24 @@ export function toMarkdown(doc: DocumentModel): string {
   for (const rule of doc.rules) {
     out.push(`| ${mdCell(rule.ref)} | ${mdCell(rule.description)} | ${mdCell(rule.source)} |`)
   }
+
+  out.push('')
+  out.push('## 6. Petri Model')
+  out.push('')
+  out.push(`Net: ${doc.petri.name}`)
+  out.push('')
+  const placeName = (id: string) => doc.petri.places.find(p => p.id === id)?.name ?? id
+  out.push('| Place | Initial tokens | Final | Description |')
+  out.push('|-------|----------------|-------|-------------|')
+  for (const place of doc.petri.places) {
+    out.push(`| ${mdCell(place.name)} | ${place.tokens} | ${place.final ? 'yes' : 'no'} | ${mdCell(place.description)} |`)
+  }
+  out.push('')
+  out.push('| # | Transition | Input places | Output places | Use case | Test ref |')
+  out.push('|---|------------|--------------|---------------|----------|----------|')
+  doc.petri.transitions.forEach((t, i) => {
+    out.push(`| PT-${String(i + 1).padStart(2, '0')} | ${mdCell(t.name)} | ${mdCell(t.input.map(placeName).join(', '))} | ${mdCell(t.output.map(placeName).join(', '))} | ${mdCell(t.useCase)} | ${mdCell(t.testRef)} |`)
+  })
   out.push('')
   return out.join('\n')
 }
@@ -643,7 +754,35 @@ export function fromMarkdown(text: string): DocumentModel | null {
     }
   }
 
-  return { title, intro, useCases, diagrams, rules: buildRules(ruleRows), machine }
+  // --- chapter 6 (petri model) — files predating it get a derived net ---
+  const petriLines = sections.get('petri model')
+  let petri: PetriModel
+  if (!petriLines) {
+    petri = derivePetriFromMachine(machine)
+  } else {
+    let netName = ''
+    const placeRows: string[][] = []
+    const transRows: string[][] = []
+    for (let i = 0; i < petriLines.length; i += 1) {
+      const net = petriLines[i].match(/^Net:\s*(.*)$/)
+      if (net) {
+        netName = net[1].trim()
+        continue
+      }
+      if (petriLines[i].trim().startsWith('|')) {
+        const { rows, next } = markdownTableRows(petriLines, i)
+        // first table is the places, the second the transitions — told apart
+        // by their header, so an empty places table cannot misroute rows
+        const header = splitCells(petriLines[i]).map(c => c.trim().toLowerCase())
+        if (header.includes('initial tokens')) placeRows.push(...rows)
+        else transRows.push(...rows)
+        i = next - 1
+      }
+    }
+    petri = buildPetri(netName, placeRows, transRows)
+  }
+
+  return { title, intro, useCases, diagrams, rules: buildRules(ruleRows), machine, petri }
 }
 
 /** Parse one `### <title>` sequence-diagram block: use-case link, participants/messages tables + PlantUML block. */
@@ -890,6 +1029,31 @@ export function toAsciiDoc(doc: DocumentModel): string {
     doc.rules.map(rule => [rule.ref, rule.description, rule.source]),
     '1,3,2',
   ))
+
+  out.push('')
+  out.push('== 6. Petri Model')
+  out.push('')
+  out.push(`Net: ${doc.petri.name}`)
+  out.push('')
+  const adocPlaceName = (id: string) => doc.petri.places.find(p => p.id === id)?.name ?? id
+  out.push(...adocTable(
+    ['Place', 'Initial tokens', 'Final', 'Description'],
+    doc.petri.places.map(place => [place.name, String(place.tokens), place.final ? 'yes' : 'no', place.description]),
+    '1,1,1,3',
+  ))
+  out.push('')
+  out.push(...adocTable(
+    ['#', 'Transition', 'Input places', 'Output places', 'Use case', 'Test ref'],
+    doc.petri.transitions.map((t, i) => [
+      `PT-${String(i + 1).padStart(2, '0')}`,
+      t.name,
+      t.input.map(adocPlaceName).join(', '),
+      t.output.map(adocPlaceName).join(', '),
+      t.useCase,
+      t.testRef,
+    ]),
+    '1,2,2,2,1,1',
+  ))
   out.push('')
   return out.join('\n')
 }
@@ -957,7 +1121,34 @@ export function fromAsciiDoc(text: string): DocumentModel | null {
   // --- chapter 5 (functional rules) ---
   const rules = parseRulesAdoc(sections.get('functional rules') ?? [])
 
-  return { title, intro, useCases, diagrams, rules, machine }
+  // --- chapter 6 (petri model) — files predating it get a derived net ---
+  const petriLines = sections.get('petri model')
+  let petri: PetriModel
+  if (!petriLines) {
+    petri = derivePetriFromMachine(machine)
+  } else {
+    let netName = ''
+    const placeRows: string[][] = []
+    const transRows: string[][] = []
+    for (let i = 0; i < petriLines.length; i += 1) {
+      const net = petriLines[i].match(/^Net:\s*(.*)$/)
+      if (net) {
+        netName = net[1].trim()
+        continue
+      }
+      if (petriLines[i].trim() === '|===') {
+        // the header row tells the two tables apart
+        const header = (petriLines[i + 1] ?? '').trim().toLowerCase()
+        const { rows, next } = adocTableRows(petriLines, i)
+        if (header.includes('initial tokens')) placeRows.push(...rows)
+        else transRows.push(...rows)
+        i = next - 1
+      }
+    }
+    petri = buildPetri(netName, placeRows, transRows)
+  }
+
+  return { title, intro, useCases, diagrams, rules, machine, petri }
 }
 
 /** Parse one `=== <title>` AsciiDoc sequence-diagram block (use-case link, tables + listing). */

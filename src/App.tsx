@@ -8,6 +8,7 @@ import { UseCasesChapter } from './document/UseCasesChapter'
 import { SequencesChapter } from './document/SequencesChapter'
 import { RulesChapter } from './document/RulesChapter'
 import { StateMachineWorkspace } from './statemachine/StateMachineWorkspace'
+import { PetriWorkspace } from './petrimodel/PetriWorkspace'
 import { ExportModal } from './statemachine/ExportModal'
 import { DocumentCheckModal } from './DocumentCheckModal'
 import { CouplingMap } from './CouplingMap'
@@ -18,6 +19,7 @@ const CHAPTERS: { id: ChapterId; title: string }[] = [
   { id: 'sequences', title: '3 · Sequence Diagrams' },
   { id: 'statemachine', title: '4 · State Machine' },
   { id: 'rules', title: '5 · Functional Rules' },
+  { id: 'petri', title: '6 · Petri Model' },
 ]
 
 export default function App() {
@@ -108,6 +110,7 @@ export default function App() {
 
         <main className="content">
           {chapter === 'statemachine' && <StateMachineWorkspace />}
+          {chapter === 'petri' && <PetriWorkspace />}
           {chapter === 'intro' && (
             <div className="chapter-page">
               <div className="chapter-hint-line">✎ Editable rich text — click into the text and type; changes are saved automatically</div>

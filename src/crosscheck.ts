@@ -1,4 +1,5 @@
 import { validateMachine } from './validation'
+import { analyzePetri } from './petrianalysis'
 import type { DocumentModel, Issue, IssueSeverity, UseCase } from './types'
 
 /**
@@ -18,6 +19,8 @@ import type { DocumentModel, Issue, IssueSeverity, UseCase } from './types'
  *  - sequence diagrams: every diagram's use-case link names a real UC, the
  *    diagram's lifelines feature the UC's primary actor, no dangling
  *    messages, no empty diagrams;
+ *  - petri model: every transition's use-case reference names a real UC
+ *    (the net-internal analysis lives in petrianalysis.ts);
  *  - coverage notes (info): use cases that trigger no transition and use
  *    cases that no sequence diagram illustrates.
  */
@@ -110,6 +113,16 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
     }
   }
 
+  // --- petri model → use cases (chapter 6 traceability column) ---------------
+  for (const t of doc.petri.transitions) {
+    const ref = t.useCase.trim()
+    if (ref && !ucRefs.has(ref)) {
+      push('error', 'petri-unknown-uc', 'petri',
+        `Petri transition "${t.name.trim() || t.id}" references use case "${ref}" — no such use case exists (chapter 2).`,
+        [t.id])
+    }
+  }
+
   // --- sequence diagrams (chapter 3) ------------------------------------------
   const linkedUcs = new Set<string>()
   for (const diagram of diagrams) {
@@ -175,9 +188,10 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
 }
 
 /**
- * The document's full verification: state machine internals (canvas-focusable)
- * plus the cross-chapter consistency checks. Runs on every edit.
+ * The document's full verification: state machine internals (canvas-focusable),
+ * the Petri model's net analysis (chapter 6) and the cross-chapter checks.
+ * Runs on every edit.
  */
 export function validateDocument(doc: DocumentModel): Issue[] {
-  return [...validateMachine(doc.machine), ...validateCrossReferences(doc)]
+  return [...validateMachine(doc.machine), ...analyzePetri(doc.petri), ...validateCrossReferences(doc)]
 }

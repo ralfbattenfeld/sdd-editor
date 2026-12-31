@@ -7,16 +7,20 @@ const CHAPTER_LABEL: Record<ChapterId, string> = {
   sequences: 'Sequence Diagrams',
   statemachine: 'State Machine',
   rules: 'Functional Rules',
+  petri: 'Petri Model',
 }
 
 /** Display order of the chapters; the introduction never carries issues. */
-const CHAPTER_ORDER: ChapterId[] = ['usecases', 'sequences', 'statemachine', 'rules']
+const CHAPTER_ORDER: ChapterId[] = ['usecases', 'sequences', 'statemachine', 'rules', 'petri']
 const SEVERITY_ORDER: Issue['severity'][] = ['error', 'warning', 'info']
 const SEVERITY_LABEL: Record<Issue['severity'], string> = { error: 'Error', warning: 'Warning', info: 'Info' }
 
-/** Machine issues can focus their element on the canvas; everything else just navigates. */
+/** Issues that can focus their element: machine issues carry state/transition
+ *  ids, Petri issues the place/transition ids of chapter 6. */
 function isFocusable(issue: Issue): boolean {
-  return issue.stateIds.length > 0 || issue.transitionIds.length > 0
+  return issue.stateIds.length > 0
+    || issue.transitionIds.length > 0
+    || (issue.chapter === 'petri' && (issue.targetIds?.length ?? 0) > 0)
 }
 
 /**
@@ -33,12 +37,10 @@ export function DocumentCheckModal({ open, onClose }: { open: boolean; onClose: 
   if (!open) return null
 
   const go = (issue: Issue) => {
-    if (isFocusable(issue)) {
-      setChapter('statemachine')
-      focusIssue(issue)
-    } else {
-      setChapter(issue.chapter)
-    }
+    // Navigate to the chapter that carries the issue, then focus the element
+    // where the canvas knows it (state machine, Petri model).
+    setChapter(issue.chapter)
+    if (isFocusable(issue)) focusIssue(issue)
     onClose()
   }
 
@@ -50,7 +52,8 @@ export function DocumentCheckModal({ open, onClose }: { open: boolean; onClose: 
           <button onClick={onClose} aria-label="Close">✕</button>
         </div>
         <p className="hint">
-          The state machine is verified within itself, and every chapter is verified <em>against the others</em>:
+          The state machine is verified within itself, the Petri model is verified by a reachable-state-space
+          analysis (deadlocks, joins, conflicts), and every chapter is verified <em>against the others</em>:
           use cases ↔ business rules, transition ↔ use case refs, sequence diagrams ↔ use cases and their primary
           actor. Results update live with every edit.
         </p>

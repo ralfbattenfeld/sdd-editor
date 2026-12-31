@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { validateCrossReferences, validateDocument } from './crosscheck'
 import { validateMachine } from './validation'
+import { analyzePetri } from './petrianalysis'
 import { sampleDocument } from './sample'
 import type { DocumentModel, Issue } from './types'
 
@@ -28,7 +29,7 @@ describe('validateCrossReferences — the seeded sample', () => {
 
   it('tags every issue with the chapter to fix', () => {
     for (const issue of validateCrossReferences(doc())) {
-      expect(['usecases', 'sequences', 'statemachine', 'rules']).toContain(issue.chapter)
+      expect(['usecases', 'sequences', 'statemachine', 'rules', 'petri']).toContain(issue.chapter)
     }
   })
 })
@@ -166,10 +167,14 @@ describe('sequence diagrams (chapter 3)', () => {
 })
 
 describe('validateDocument', () => {
-  it('runs the machine checks and the cross-chapter checks together', () => {
+  it('runs the machine checks, the petri analysis and the cross-chapter checks together', () => {
     const d = doc()
     const combined = validateDocument(d)
-    expect(codes(combined)).toEqual(codes([...validateMachine(d.machine), ...validateCrossReferences(d)]))
+    expect(codes(combined)).toEqual(codes([
+      ...validateMachine(d.machine),
+      ...analyzePetri(d.petri),
+      ...validateCrossReferences(d),
+    ]))
   })
 
   it('the seeded sample passes everything except the intentional notes', () => {

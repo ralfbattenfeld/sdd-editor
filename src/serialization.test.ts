@@ -21,7 +21,7 @@ function comparable(doc: DocumentModel): DocumentModel {
 }
 
 describe('Markdown export', () => {
-  it('contains all five chapters', () => {
+  it('contains all six chapters', () => {
     const md = toMarkdown(sampleDocument())
     expect(md).toContain('# Functional Specification: Order Lifecycle')
     expect(md).toContain('## 1. Introduction')
@@ -42,6 +42,10 @@ describe('Markdown export', () => {
     expect(md).toContain('| T-01 | [*] | Order placed | stock available | Reserve stock | Created | UC-01 | TC-01 |')
     expect(md).toContain('## 5. Functional Rules')
     expect(md).toContain('| BR-01 | An order is only created if all items are in stock. |')
+    expect(md).toContain('## 6. Petri Model')
+    expect(md).toContain('Net: Order lifecycle (petri)')
+    expect(md).toContain('| Place | Initial tokens | Final | Description |')
+    expect(md).toContain('| # | Transition | Input places | Output places | Use case | Test ref |')
   })
 })
 
@@ -78,7 +82,7 @@ describe('Markdown round-trip', () => {
 })
 
 describe('AsciiDoc export', () => {
-  it('contains all five chapters', () => {
+  it('contains all six chapters', () => {
     const adoc = toAsciiDoc(sampleDocument())
     expect(adoc).toContain('= Functional Specification: Order Lifecycle')
     expect(adoc).toContain('== 1. Introduction')
@@ -92,6 +96,7 @@ describe('AsciiDoc export', () => {
     expect(adoc).toContain('[plantuml, seq-diagram-1, svg]')
     expect(adoc).toContain('== 4. State Machine')
     expect(adoc).toContain('== 5. Functional Rules')
+    expect(adoc).toContain('== 6. Petri Model')
   })
 
   it('imports the exported file back — deep equal except positions', () => {
@@ -314,5 +319,105 @@ describe('sequence diagrams (chapter 3)', () => {
     expect(migrated).not.toBeNull()
     expect(migrated!.diagrams).toEqual([])
     expect(isDocument(migrated)).toBe(true)
+  })
+})
+
+describe('petri model (chapter 6)', () => {
+  it('exports places with their initial marking and transitions with named arcs', () => {
+    const doc = sampleDocument()
+    const md = toMarkdown(doc)
+    // the initial state's place carries the single token
+    expect(md).toMatch(/\| Created \| 1 \| no \|/)
+    // arcs travel as place *names* — the first machine transition after the
+    // entry one: Payment confirmed, Created → Paid
+    expect(md).toMatch(/\| PT-01 \| Payment confirmed \| Created \| Paid \| UC-01 \| TC-02 \|/)
+    const adoc = toAsciiDoc(doc)
+    expect(adoc).toContain('Net: Order lifecycle (petri)')
+    expect(adoc).toContain('|Created |1 |no |')
+  })
+
+  it('round-trips the net through both formats (deep equal is covered above)', () => {
+    const doc = sampleDocument()
+    for (const imported of [fromMarkdown(toMarkdown(doc)), fromAsciiDoc(toAsciiDoc(doc))]) {
+      expect(imported).not.toBeNull()
+      expect(imported!.petri.name).toBe(doc.petri.name)
+      expect(imported!.petri.places.map(p => [p.id, p.name, p.tokens, p.final]))
+        .toEqual(doc.petri.places.map(p => [p.id, p.name, p.tokens, p.final]))
+      expect(imported!.petri.transitions.map(t => [t.id, t.name, t.input, t.output, t.useCase, t.testRef]))
+        .toEqual(doc.petri.transitions.map(t => [t.id, t.name, t.input, t.output, t.useCase, t.testRef]))
+    }
+  })
+
+  it('derives a net from the machine for files predating chapter 6', () => {
+    const doc = sampleDocument()
+    // strip the chapter-6 section from the export — an older file looks like this
+    const md = toMarkdown(doc).replace(/\n## 6\. Petri Model[\s\S]*$/, '')
+    expect(md).not.toContain('Petri Model')
+    const imported = fromMarkdown(md)
+    expect(imported).not.toBeNull()
+    // one place per state, the initial state marked
+    expect(imported!.petri.places.map(p => p.name)).toEqual(doc.machine.states.map(s => s.name))
+    expect(imported!.petri.places.filter(p => p.tokens === 1)).toHaveLength(1)
+    // one transition per non-entry machine transition, arcs resolved by name
+    const expected = doc.machine.transitions.filter(t => t.source !== '__start__')
+    expect(imported!.petri.transitions).toHaveLength(expected.length)
+    expect(imported!.petri.transitions.map(t => t.name)).toEqual(expected.map(t => t.trigger))
+    const placeName = (id: string) => imported!.petri.places.find(p => p.id === id)?.name
+    const sourceName = doc.machine.states.find(s => s.id === expected[0].source)?.name
+    expect(imported!.petri.transitions[0].input.map(placeName)).toEqual([sourceName])
+  })
+
+  it('resolves arc names to places and creates unknown ones on demand', () => {
+    const md = [
+      '# Hand written',
+      '',
+      '## 4. State Machine',
+      '',
+      '```plantuml',
+      '@startuml T',
+      'state A',
+      '@enduml',
+      '```',
+      '',
+      '## 6. Petri Model',
+      '',
+      'Net: Manual net',
+      '',
+      '| Place | Initial tokens | Final | Description |',
+      '|-------|----------------|-------|-------------|',
+      '| Ready | 2 | no | two tokens |',
+      '| Done | 0 | yes | end |',
+      '',
+      '| # | Transition | Input places | Output places | Use case | Test ref |',
+      '|---|------------|--------------|---------------|----------|----------|',
+      '| PT-01 | Go | Ready | Done | UC-09 | TC-09 |',
+      '| PT-02 | Both | Ready, Missing | Ready |  |  |',
+      '',
+    ].join('\n')
+    const doc = fromMarkdown(md)
+    expect(doc).not.toBeNull()
+    expect(doc!.petri.name).toBe('Manual net')
+    expect(doc!.petri.places.map(p => [p.id, p.name, p.tokens, p.final]))
+      .toEqual([
+        ['pl-01', 'Ready', 2, false],
+        ['pl-02', 'Done', 0, true],
+        ['pl-03', 'Missing', 0, false], // created by the arc column of PT-02
+      ])
+    expect(doc!.petri.transitions[0]).toMatchObject({
+      id: 'pt-01', name: 'Go', useCase: 'UC-09', testRef: 'TC-09',
+    })
+    // 'Missing' does not exist yet — the arc column creates it as pl-03
+    const created = doc!.petri.places.find(p => p.name === 'Missing')
+    expect(created?.id).toBe('pl-03')
+    expect(doc!.petri.transitions[1].input).toEqual(['pl-01', 'pl-03'])
+  })
+
+  it('migrates a stored document without a petri model (derived from the machine)', () => {
+    const raw: Record<string, unknown> = { ...sampleDocument() }
+    delete raw.petri
+    const migrated = migrateDocument(raw)
+    expect(migrated).not.toBeNull()
+    expect(migrated!.petri.places).toHaveLength(sampleDocument().machine.states.length)
+    expect(migrated!.petri.places.filter(p => p.tokens === 1)).toHaveLength(1)
   })
 })

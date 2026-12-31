@@ -566,6 +566,66 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
 .rules-table .rule-actions { white-space: nowrap; }
 .rules-table .rule-actions button { padding: 3px 8px; font-size: 12px; margin-right: 4px; }
 
+/* ---------- chapter 6: the independent petri model ---------- */
+
+/* enabled transition during the firing simulation — click to fire */
+.petri-trans.enabled {
+  background: #16a34a; box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.25);
+}
+.petri-trans.enabled.clickable:hover { background: #15803d; }
+/* token count badge — places holding more than one token */
+.petri-token-count {
+  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #334155;
+  color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center;
+  justify-content: center; flex-shrink: 0; box-sizing: border-box;
+}
+.petri-token-count.live { background: #16a34a; box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.25); }
+
+/* inspector form fields (mirrors the chapter-4 inspector) */
+.petri-inspector label { display: block; font-size: 12px; color: #475569; margin-bottom: 10px; }
+.petri-inspector label input, .petri-inspector label textarea, .petri-inspector label select {
+  width: 100%; margin-top: 3px; box-sizing: border-box;
+}
+.petri-inspector h3 { display: flex; align-items: center; gap: 8px; }
+.petri-inspector h3 .row-delete { margin-left: auto; }
+.petri-place-row { display: flex; gap: 12px; align-items: flex-start; }
+.petri-place-row label { flex: 1; }
+.petri-inspector label.checkbox, .petri-arc-grid label.checkbox {
+  display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: #0f172a; margin-bottom: 5px;
+}
+.petri-inspector label.checkbox input { width: auto; margin-top: 0; flex-shrink: 0; }
+
+/* arc checkbox lists — the transitions' input/output places */
+.petri-arc-block { margin: 10px 0; }
+.petri-arc-grid {
+  max-height: 140px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 6px;
+  padding: 8px 10px; background: #f8fafc;
+}
+
+/* simulation: marking display, dead end / completion banners, log */
+.petri-marking { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.petri-marking-item {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #64748b;
+  border: 1px solid #e2e8f0; border-radius: 999px; padding: 3px 10px; background: #fff;
+}
+.petri-marking-item.marked { color: #0f172a; border-color: #86efac; background: #f0fdf4; }
+.petri-marking-item.marked.final { border-color: #16a34a; }
+.petri-marking-item strong { font-size: 12px; }
+.petri-deadend {
+  border-left: 3px solid #e5484d; background: #fef2f2; color: #7f1d1d;
+  padding: 9px 12px; border-radius: 6px; font-size: 12.5px; margin-bottom: 12px;
+}
+.petri-complete {
+  border-left: 3px solid #16a34a; background: #f0fdf4; color: #14532d;
+  padding: 9px 12px; border-radius: 6px; font-size: 12.5px; margin-bottom: 12px;
+}
+.petri-sim-log {
+  margin: 0 0 12px; padding-left: 22px; font-size: 12.5px; color: #334155;
+  max-height: 130px; overflow: auto;
+}
+.petri-sim-log li { margin-bottom: 3px; }
+.petri-sim-controls { display: flex; gap: 8px; }
+
 /* ---------- responsive ---------- */
 
 /* Medium screens: give the workspace more room, tighten the shell. */

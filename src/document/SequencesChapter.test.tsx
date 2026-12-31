@@ -33,6 +33,7 @@ describe('SequencesChapter', () => {
       '3 · Sequence Diagrams',
       '4 · State Machine',
       '5 · Functional Rules',
+      '6 · Petri Model',
     ])
   })
 
