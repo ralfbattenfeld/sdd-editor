@@ -49,7 +49,13 @@ function loadInitialDoc(): DocumentModel {
       // migrateDocument understands both the current shape and older v1
       // documents (chapters 2/4 as free HTML) — nothing is lost.
       const migrated = migrateDocument(JSON.parse(raw))
-      if (isDocument(migrated)) return migrated
+      if (isDocument(migrated)) {
+        // belt and braces: isDocument does not check chapter 6 — a document
+        // that slipped through without a Petri model gets the derivation
+        // here, so no page can ever meet an undefined net.
+        if (!migrated.petri) migrated.petri = derivePetriFromMachine(migrated.machine)
+        return migrated
+      }
     }
   } catch {
     // corrupted storage — fall back to the sample
