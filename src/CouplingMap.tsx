@@ -7,6 +7,7 @@ import {
   Controls,
   MiniMap,
   Handle,
+  PanOnScrollMode,
   Position,
   MarkerType,
 } from '@xyflow/react'
@@ -157,7 +158,7 @@ export function CouplingMap({ onClose, onOpenCheck }: { onClose: () => void; onO
           <span><span className="dot" style={{ background: '#f59e0b' }} /> warning</span>
           <span><span className="dot" style={{ background: '#e5484d' }} /> error</span>
           <span><span className="cpl-chip">note</span> info</span>
-          <span className="hint">click a node to jump to its chapter</span>
+          <span className="hint">click a node to jump to its chapter · scroll pans · Ctrl/⌘+scroll zooms</span>
         </div>
         <span className="spacer" />
         <span className="hint">
@@ -174,8 +175,16 @@ export function CouplingMap({ onClose, onOpenCheck }: { onClose: () => void; onO
           nodeTypes={nodeTypes}
           fitView
           fitViewOptions={{ padding: 0.12 }}
-          minZoom={0.15}
+          // A big document (a dozen rules and up per column) grows the graph
+          // beyond any screen: fitView would shrink it to a thumbnail, so the
+          // zoom is floored at a size where the nodes stay recognizable —
+          // the minimap carries the overview, the canvas the readable view.
+          minZoom={0.5}
           maxZoom={1.5}
+          // The wheel scrolls the map (free = both axes); Ctrl/⌘+wheel and
+          // trackpad pinch zoom — see zoomActivationKeyCode / zoomOnPinch.
+          panOnScroll
+          panOnScrollMode={PanOnScrollMode.Free}
           nodesConnectable={false}
           proOptions={{ hideAttribution: true }}
           onNodeClick={onNodeClick}
