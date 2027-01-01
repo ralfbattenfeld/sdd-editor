@@ -1,0 +1,510 @@
+= SDD Editor — User Guide
+:doctype: article
+:toc: left
+:toclevels: 3
+:sectnums:
+:sectanchors:
+:icons: font
+:lang: en
+
+The *SDD Editor* is an authoring tool for **spec-driven development (SDD) documents**, aimed at business
+analysts. A specification written here is *structured* — every chapter is made of checkable elements, not
+free prose — which means the tool can verify it, simulate it, render its diagrams from it, and hand it to
+the technical side (and to coding agents) as a living contract.
+
+This guide walks you through the editor chapter by chapter: what you can do, what the tool checks for you,
+and how your document travels between people and machines.
+
+== Introduction
+
+=== What you author
+
+One document, seven chapters. Every chapter is structured; the document itself is a single file that the
+editor saves and exports.
+
+[cols="1,3,4",options="header"]
+|===
+|Chapter |Content |Form
+
+|1 · Introduction
+|Overview, scope, actors — the vocabulary the other chapters reuse
+|Rich text
+
+|2 · Data model
+|Entities, attributes, relationships (the logical model)
+|Structured, DBML-compatible
+
+|3 · Use cases
+|Goals, actors, main flow, extensions, exercised rules
+|Structured cards
+
+|4 · Sequence diagrams
+|Lifelines, messages, alt/opt/loop fragments
+|Structured → PlantUML
+
+|5 · State machine
+|States and `trigger [guard] / action` transitions with traceability
+|Structured → PlantUML
+
+|6 · Functional rules
+|BR-/NFR- references with provenance
+|Structured cards
+
+|7 · Petri model
+|Places, transitions, initial marking — the condition model
+|Structured, simulatable
+|===
+
+=== What the tool gives you
+
+*Verification as you type.* Every edit re-runs the document's checks — state machine, data model, Petri net
+and cross-chapter traceability. Issues point to the exact chapter and element.
+
+*Diagrams that cannot drift.* Use-case diagrams, sequence diagrams, the state-machine graph and the DBML
+preview are rendered *from* the structured model — there is no second copy to keep in sync.
+
+*Simulation.* Walk the state machine and the Petri net event by event, find dead ends and stuck markings
+before any code exists.
+
+*A document that travels.* Export to JSON (canonical), Markdown or AsciiDoc (human-readable carriers that
+round-trip losslessly), import both ways, older documents migrate automatically.
+
+== Getting started
+
+=== Opening the editor
+
+The editor is a web app — no installation, no account:
+
+* *Public instance:* https://ralfbattenfeld.github.io/sdd-editor/
+* *Run it locally* (from a checkout of the repository):
+
+----
+npm install
+npm run dev        # opens http://localhost:5173
+----
+
+TIP: The app works offline once loaded — only the diagram rendering reaches out to the network (see
+<<diagrams>>).
+
+=== Your first document
+
+Three ways to start:
+
+* *Load a sample* — the *Sample…* selector in the top bar offers two built-in documents:
+** *Order lifecycle* (also seeded on first start): the worked example of a webshop — order states, three
+   use cases, two sequence diagrams, business rules and the data model.
+** *Kitchensink member registry*: a larger example extracted from a real quickstart — two doors to the same
+   member record, seven business rules, four use cases and four sequence diagrams.
+* *Load your own file* — *Load…* (top bar) reads a document in any of the three formats: `.json`, `.md` or
+  `.adoc`.
+* *Start from scratch* — every empty chapter carries a *Start here* card explaining what belongs in it.
+
+IMPORTANT: Loading a sample or a file *replaces* the current document (after a confirmation). If you have
+work you want to keep, export it first (*Export…* → *Document JSON*).
+
+=== The screen at a glance
+
+* *Top bar* — the document title, the *Document check* button (the referee: open issues and the suggested
+  *next step*), *🗺 Coupling map*, *Export…*, *Load…* and the *Sample…* selector.
+* *Chapter sidebar* — the seven chapters, each with a *status dot*: grey (no content yet), green (content,
+  no open issues), amber (open issues to resolve).
+* *Workspace* — the active chapter: its canvas/tables, a bottom panel, and chapter-specific toolbar actions.
+
+=== Autosave — and keeping a copy
+
+The document (title, all chapters, the state machine) auto-saves to your browser's local storage as you
+work. That has two consequences worth knowing:
+
+* Your working copy lives in *this browser profile*. Another browser, another machine or a private window
+  starts from the sample document.
+* Clearing the browser's site data removes the document. *Export… → Document JSON* is the way to keep a
+  copy you own — and the way to move the document to anyone else.
+
+NOTE: Two tabs of the same browser each hold their own copy while open; the last one to write wins on the
+next reload. Work in one tab at a time, or export before switching.
+
+== The recommended authoring workflow
+
+The editor guides you through a proven order — the *Document check*'s *Next step* box always suggests what
+to author next:
+
+. *Start from something* — a sample or an existing file. The data model imports from DBML/SQL, diagrams
+  import from PlantUML: typing is the exception, not the rule.
+. *Introduction (ch. 1)* — overview, scope, actors. Actor names must match what the other chapters reuse —
+  the check enforces it.
+. *Use cases (ch. 3)* — what users do: one card per goal, in business language.
+. *Functional rules (ch. 6)* — extract the constraints behind the flows as BR-/NFR- cards, then reference
+  them from the use cases ("Exercised by" lights up in the rule card header).
+. *Data model (ch. 2)* — every data-flavoured rule becomes a column; or import the existing schema.
+. *Sequence diagrams (ch. 4)* — one per use case. *New from use case…* scaffolds a diagram from the main
+  flow — refine the skeleton instead of building from scratch.
+. *State machine (ch. 5)* — only if the domain has a lifecycle; every transition references a use case and
+  a test case.
+. *Petri model (ch. 7)* — for a guided document it is *derived* from the machine (*From state machine*);
+  reviewing its analysis is enough, editing it by hand is optional power-user territory.
+
+Throughout, the *Document check* is the referee: zero errors/warnings means the document is consistent, and
+its *Next step* box says what to author next.
+
+== Chapter 1 · Introduction
+
+The rich-text chapter: overview, scope and actors.
+
+* Formatting toolbar: bold, italic, headings, lists, undo/redo.
+* Auto-saves; an empty chapter shows a *Start here* placeholder.
+* The actors you name here are the vocabulary chapters 3–5 reuse — the cross-checks compare names.
+
+== Chapter 2 · Data model
+
+The *logical* data model, edited structurally — never as markdown tables. DBML is the *interchange* format,
+not the editing surface.
+
+=== The canvas
+
+* Entities are boxes listing their attributes with setting badges — *PK* (gold), *FK* (blue), *NN* (gray),
+  *UQ* (purple), *INC* (green).
+* Relationships are edges labeled with their cardinality (N:1 / 1:N / 1:1 / N:M).
+* Drag entities, click a box or an edge to edit it, *Auto layout* grids the entities.
+* Verification colors the boxes (red = error, amber = warning) — canvas and document check agree at a glance.
+
+=== Editing
+
+* *+ Entity* / *+ Relationship* in the toolbar (a relationship needs two entities).
+* The *inspector* edits the selection: entities (name, description), attributes (name, type, default as a
+  DBML literal, pk / not null / unique / increment flags, description) and relationships (cardinality,
+  endpoint entities + columns — changing an entity re-picks its column automatically).
+* *Adding a relationship creates the FK column* on the many side (reusing an existing `<entity>_id` when it
+  is there), typed like the referenced key — you never type FK columns by hand.
+
+=== The tabs
+
+* *DBML* — the generated DBML source (read-only; the structured editors own the model) plus its live
+  rendering: the proof that the model is valid DBML, and exactly what *Export DBML* writes.
+* *Issues* — the data model's verification (names, keys, types, relationship endpoints) with a *Show* jump
+  to the offending element.
+
+=== Import and export
+
+* *Import…* reads a `.dbml` file *or* a SQL DDL script (`CREATE TABLE …`, converted through the selected
+  dialect). Conversion goes through the official `@dbml/core` toolchain — a real parse, not regex.
+* *Export DBML* downloads `<model>-datamodel.dbml` — hand it to dbdiagram.io, Kroki or any DBML tooling.
+* *Export DDL* downloads `<model>-schema.sql` for the developers — PostgreSQL / MySQL / SQL Server / Oracle
+  (notes become SQL comments).
+
+NOTE: Known limits of the logical model: enum *definitions* do not travel (type names stay strings), named
+and composite indexes are physical detail, and DBML v13 has no syntax for relationship notes (entity and
+attribute descriptions do travel).
+
+== Chapter 3 · Use cases
+
+One card per user goal, mirroring the classic use-case template:
+
+* *Fields* — UC ID, title, primary/secondary actors, trigger (the business event), goal, preconditions,
+  postcondition.
+* *Main flow* — a step table: Step | Actor | Action | System response.
+* *Extensions* — Step | Condition (guard) | Behavior | Back to step.
+* *Rules exercised* — the BR-/NFR- references this use case exercises; unknown references light up.
+* *UML relations* — «include» (a list of UC refs whose behaviour is folded into this use case) and
+  «extend» (one UC ref this use case extends), edited with a datalist of the other UC refs.
+* *Triggered state transitions* — derived live from chapter 5 (the transitions whose *Use case* column
+  references this UC). They can never drift out of sync.
+
+The *Diagram* view (toggle at the top of the chapter) renders the **use case diagram** — actors → use cases
+→ relations — from the same model.
+
+== Chapter 4 · Sequence diagrams
+
+One card per diagram, structured and interactive:
+
+* *Participants* — typed lifelines: `actor`, `participant`, `database`, `boundary`, `collections`,
+  `entity`, `control`, `queue`. Add, rename, reorder, remove.
+* *Messages* — From/To selects, five arrow kinds (sync `->`, return `-->`, async `->>`, lost `->x`, self
+  call), a label, reorderable.
+* *Fragments* — `alt` (one condition per branch), `opt` and `loop` frames grouping consecutive messages,
+  assigned per message through Fragment/Branch selects (single level only; non-consecutive members, unknown
+  refs and stray branches are flagged).
+* *Use-case link* — the diagram's traceability anchor (suggested from the chapter-3 refs); the diagram
+  checks verify it.
+
+Cleanup is automatic: removing a participant removes its messages, removing a fragment releases its
+messages.
+
+=== Building one fast
+
+* *New from use case…* (chapter view bar) scaffolds a diagram from a use case's main flow — one lifeline
+  per actor plus a `System` placeholder, a sync arrow per actor step and a return arrow per system
+  response. Refine the skeleton instead of building from scratch.
+* *⭳ Import PlantUML…* turns existing PlantUML into editable diagrams: paste source or choose a `.puml`
+  file, preview every parsed block live (participants, messages, fragments — and an honest list of what was
+  skipped, e.g. notes and activation bars), then import.
+* The *PlantUML snippet is generated* from the tables (shown per card, copyable), and the *Rendered* view
+  shows every diagram live. The tables are authoritative — diagram and model can never drift apart.
+
+== Chapter 5 · State machine
+
+The state-machine workspace: canvas above, a full-width panel below.
+
+=== Canvas
+
+* Drag states around; drag from a state's right handle onto another state to create a transition; click to
+  select.
+* *Auto layout* arranges states left-to-right by depth.
+* The `[*]` start dot renders entry transitions (`[*] --> Created : Order placed`).
+* *Petri view* (toolbar toggle next to *+ Add state*): the machine derived as a Petri net with the live
+  *token* — while the simulation runs, the token moves with every event. Read-only: it can never drift from
+  the machine.
+
+=== The bottom panel
+
+Drag the horizontal handle between canvas and panel to resize it (or focus it and use the arrow keys;
+double-click or `Home` resets). The height persists. Tabs:
+
+* *Inspector* — edit the selected state (name, description, initial/final) or transition (source, target,
+  trigger, guard, action, use-case ref, test ref).
+* *Table* — the transition table (`# | Source | Trigger | Guard | Action | Target | Use case | Test ref`),
+  fully editable, two-way bound to the canvas — plus a *completeness matrix* (state × trigger) that
+  highlights cells without a defined reaction. The *Use case* column suggests the chapter-3 UC refs.
+* *Verification* — live checks on the machine; click an issue to jump to and center the offending
+  state/edge. Issues color the canvas (red = error, amber = warning).
+* *Simulate* — walk the machine event by event:
+** the current state glows green, edges that cannot fire are dimmed;
+** every trigger is offered — those *without* a transition from the current state are marked *ignored*
+   (the rule "every trigger needs a defined reaction or an explicit ignored entry" becomes visible);
+** guards with multiple matches resolve to the transition whose guard holds;
+** the log records every step (*Undo* / *Restart* / *Stop*); reaching a final state ends the walk.
+* *Diagram* — the rendered PlantUML diagram of the machine, live and debounced.
+
+== Chapter 6 · Functional rules
+
+Full-width rule cards: *Rule ID* (BR- for business rules, NFR- for non-functional ones), *Description*,
+*Source* (regulation / stakeholder / decision — the provenance). Cards are reorderable.
+
+Each card header shows the use cases that exercise it — derived from chapter 3's rule references, so the
+link can never drift. A BR- referenced by no use case is flagged; NFR- refs only get an info note (they may
+constrain the whole specification).
+
+== Chapter 7 · Petri model
+
+An *independent, editable Petri net* — it can start as the embedding of the chapter-5 machine and then
+lives its own life: the net expresses concurrency and synchronization a single-token state machine cannot.
+
+=== Canvas and editing
+
+* Places are circles (double ring = *end place* — tokens arriving there complete the process); transitions
+  are bars; arcs run place→bar→place. The *token* shows the marking: one dot, or a count badge.
+* *+ Place* / *+ Transition*; the inspector edits the selection — places (name, description, *initial
+  tokens*, end place), transitions (name, use-case ref with a datalist of the real UC refs, test ref) and
+  the *arcs as checkbox lists* (input places = preconditions, output places = postconditions).
+* *Auto layout* grids the places.
+* *From state machine* replaces the net with the standard embedding of chapter 5 — one-shot, with a
+  confirmation. After that, the two chapters live their own lives.
+
+=== Firing semantics and simulation
+
+A transition is *enabled* when every input place holds a token; firing consumes one token from each input
+and produces one on each output (arcs are unweighted).
+
+*Simulate*: start from the initial marking, click green (enabled) transitions — on the canvas or in the
+panel — and watch the marking move (*Undo* / *Stop* any time). The panel shows the live marking, the firing
+log, and the two verdicts that matter:
+
+* *✓ Process complete* — every token sits in an end place and nothing is enabled.
+* *Dead end* — nothing is enabled while tokens sit outside end places.
+
+=== Analysis
+
+The *Analysis* tab runs live, as part of the document check: structural sanity, *deadlocks*, *joins that can
+never complete*, never-enabled transitions, *choice points* (info — choice is native to Petri nets) and
+*token accumulation* on resources. The engine explores the full reachable state space; click an issue to
+select the offending place/transition on the canvas.
+
+*Export PNML* hands the net to Renew / WoPeR / CPN Tools (PNML 2.0, `ptnet` grammar).
+
+== Verification and the document check
+
+=== Severity
+
+[cols="1,4",options="header"]
+|===
+|Severity |Meaning
+
+|Error
+|The document is broken — a reference dangles, a state is unreachable, a marking is invalid. Fix before
+handing the document over.
+
+|Warning
+|Suspicious but usable — the model works; you probably want to know.
+
+|Info
+|A review note — a coverage hint or a design observation. Never a blocker.
+|===
+
+=== The document check
+
+Each chapter verifies *within itself* (the data model, the state machine and the Petri net have their own
+issue tabs), and the *Document check* (top bar) verifies *between* the chapters — so the definitions stay
+consistent with each other:
+
+[cols="4,1",options="header"]
+|===
+|Check |Severity
+
+|Use case without a reference / title
+|error / warning
+
+|Duplicate use case or rule reference
+|error
+
+|Use case exercises a rule that does not exist (ch. 6)
+|error
+
+|Business rule (BR-) exercised by no use case
+|warning
+
+|Non-functional rule not linked from any use case
+|info
+
+|Transition's / Petri transition's / diagram's use-case reference names a use case that does not exist
+|error
+
+|Sequence diagram without participants / dangling messages
+|warning / error
+
+|Diagram missing the linked use case's primary actor among its lifelines
+|info
+
+|Use case triggers no transition / is not illustrated by any sequence diagram
+|info
+|===
+
+Click the *Document check* summary in the top bar to open it: every issue carries its chapter, *Show* jumps
+to the element on the canvas, *Go to …* opens the chapter. On top, the *Next step* box suggests what to
+author next. Issues are also flagged inline: the offending UC ref / rule ref / diagram / entity turns red
+in its chapter.
+
+== The coupling map
+
+The *🗺 Coupling map* button (top bar) opens a full-screen graph of every entity that carries a
+cross-chapter reference — functional rules, use cases, sequence diagrams and the state machine's
+transitions — wired by the reference columns, laid out in chapter columns (rules | use cases | diagrams,
+transitions grouped in a band under the use cases they trigger):
+
+* *Green wire* — the reference resolves. *Red dashed wire* — dangling: it ends in a red stub marking the
+  missing entity where it ought to be.
+* *Node colors* mirror the verification: green = consistent, amber = warning, red = error, blue chips =
+  info notes.
+* *Click a node* to jump to the chapter where it is edited (transitions also select on the machine
+  canvas); click a stub to open the document check.
+* *Navigate*: the wheel pans the map, Ctrl/⌘ + wheel zooms, and scroll bars on the right and bottom edges
+  carry you through graphs larger than the screen. `Escape` or ✕ closes it.
+
+The map is a pure function over the model — deterministic and stable across edits. It is the fastest way to
+*see* the document's traceability: every anchor, every gap.
+
+== Import and export
+
+=== Load… — documents coming in
+
+*Load…* (top bar) reads `.json`, `.md` or `.adoc`. The importers parse exactly what the exporters write, so
+export → load → export is stable. Node positions are re-laid out with *Auto layout* on import (files carry
+no coordinates).
+
+Older documents *migrate automatically* — nothing is lost:
+
+* v1 documents (use cases and rules as free HTML) are parsed into the structured model;
+* documents predating a chapter get an empty one — or, for the Petri model, a net derived from the state
+  machine;
+* documents predating the use-case relations / sequence fragments get empty ones.
+
+=== Export… — documents going out
+
+The *Export…* dialog offers:
+
+* *Markdown* and *AsciiDoc* — the *whole specification in one file*, all seven chapters: the introduction,
+  the data model as a DBML block, the use cases (with a generated PlantUML use-case diagram), the sequence
+  diagrams (use-case link + PlantUML block + participants/messages tables — the tables are authoritative on
+  import), the state machine (PlantUML block + transition table), the rules and the Petri model. Embedded
+  diagrams are *derived* — they never round-trip as stale data. Chapters are located by heading name, so
+  files exported before a chapter existed still load.
+* *Diagram exports* — the use case diagram, all sequence diagrams and the state machine as PlantUML
+  (`.puml`), the state machine as *Mermaid* (`stateDiagram-v2`, renders natively on GitHub/GitLab).
+* *Document JSON* — the full document, reloadable via *Load…*. This is the canonical form: the one the
+  technical process and the coding agents consume.
+
+Chapter-level exports live in the chapter toolbars: *Export DBML* / *Export DDL* (ch. 2) and *Export PNML*
+(ch. 7).
+
+=== The samples
+
+The two built-in samples also ship as ready-made files under `samples/` in the repository — each as JSON
+and Markdown — if you prefer loadable files over the *Sample…* selector.
+
+[[diagrams]]
+== Diagram rendering — and a privacy note
+
+The rendered views (use case diagram, sequence diagrams, state machine, DBML preview) send the diagram
+*source* to a Kroki server, which renders the SVG. By default that is the public `kroki.io`:
+
+* Fine for open documents — the source contains no credentials, just your diagrams.
+* For intranet use with confidential specs: self-host Kroki or PlantUML and point the editor at it
+  (`KROKI_URL` in `src/plantuml.ts`).
+
+Rendering never blocks your work: diagrams re-render automatically after loading a file (with retries if
+the server is busy), the export dialog always carries the diagram *source* even offline, and every rendered
+diagram has a zoom control (− / % / +, 25–400 %) with scroll frames for wide diagrams.
+
+== Conventions and tips
+
+* *References are the currency* — `UC-NN` (use cases), `BR-NN` / `NFR-NN` (rules), `TC-NN` (test cases).
+  They are what the technical side and the agents cite; keep them unique and stable.
+* *Notation* — transitions read `trigger [guard] / action`; the trigger is required.
+* *Actor names must match* across chapters — the check compares them.
+* *One sequence diagram per use case* is the recommended granularity; the *New from use case…* scaffold
+  makes it cheap.
+* *Derive before you type* — the data model imports from existing SQL/DBML, diagrams from existing
+  PlantUML, the Petri net from the state machine.
+* *Export before you clear* — browser data can vanish (private windows, cache cleaning, profile switches);
+  an exported JSON never does.
+* *Carriers are git-friendly* — the Markdown/AsciiDoc exports are plain text that diff and merge well; use
+  them for review discussions, the JSON for the pipeline.
+
+== Glossary
+
+[cols="1,4",options="header"]
+|===
+|Term |Meaning
+
+|SDD
+|Spec-driven development — the specification is authored and verified *before* implementation, and drives it.
+
+|UC / BR / NFR / TC
+|Use case / business rule / non-functional requirement / test case — the reference families (`UC-01`,
+`BR-02`, `NFR-01`, `TC-03`).
+
+|Trigger, guard, action
+|The parts of a transition: the event (`Order placed`), the condition (`[stock available]`), the side
+effect (`/ Reserve stock`).
+
+|DBML
+|The database markup language — the interchange format of the logical data model.
+
+|PlantUML / Kroki
+|PlantUML is the diagram text format; Kroki is the server that renders it (and DBML, Mermaid…) to SVG.
+
+|PNML
+|Petri Net Markup Language — the interchange format of the Petri model (Renew, WoPeR, CPN Tools).
+
+|Place, transition, arc, token, marking
+|The elements of a Petri net: circles holding *tokens*, bars that fire, the connections between them; the
+*marking* is the distribution of tokens — the system's state.
+
+|Enabled, deadlock
+|A Petri transition is *enabled* when every input place holds a token; a *deadlock* is a reachable marking
+where nothing can fire while the process is not complete.
+
+|Fragment
+|An `alt` / `opt` / `loop` frame grouping consecutive messages of a sequence diagram.
+
+|Carrier
+|The Markdown or AsciiDoc export of the whole document — human-readable, round-trips losslessly.
+|===

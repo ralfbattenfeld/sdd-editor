@@ -10,6 +10,10 @@ from every transition to the use case and test case that own it.
 > Prototype / spike — not production software. Everything is client-side; the
 > document is persisted in the browser's localStorage.
 
+> 📖 **New here?** The detailed [User Guide](docs/user-guide.adoc) walks through the
+> editor chapter by chapter — authoring, verification, simulation, the coupling map,
+> import/export and the conventions the document lives by.
+
 ## Run it
 
 ```bash
@@ -510,6 +514,9 @@ scripts/
 └── sdd-cli.ts          # the contract CLI (inspect / diff) — bundled into the skill by npm run build:skill
 
 samples/               # the two sample documents as loadable files (JSON + Markdown each)
+
+docs/
+└── user-guide.adoc    # the detailed user guide (linked from the top of this README)
 
 .agents/skills/sdd-document/
 ├── SKILL.md           # the agent workflow: inspect, read, track updates, produce traceable output
