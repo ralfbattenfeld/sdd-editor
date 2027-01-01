@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render } from '@testing-library/react'
 import App from './App'
+import { useSdd } from './store'
 
 // Smoke test: the whole app must render without throwing (catches blank pages).
 describe('App smoke', () => {
@@ -90,5 +91,37 @@ describe('App smoke', () => {
     expect(container.querySelector<HTMLInputElement>('.title-input')?.value)
       .toBe('Functional Specification: Kitchensink Member Registry')
     confirm.mockRestore()
+  })
+
+  it('shows a status dot per sidebar chapter', () => {
+    localStorage.clear()
+    useSdd.getState().loadSample('order')
+    const { container } = render(<App />)
+    const dots = container.querySelectorAll('.sidebar-dot')
+    expect(dots).toHaveLength(7)
+    // the sample is consistent (info notes only) and every chapter carries
+    // content — all dots green
+    expect(Array.from(dots).every(d => d.classList.contains('done'))).toBe(true)
+    // the status travels in the button's title
+    const firstButton = container.querySelector('.sidebar button')
+    expect(firstButton?.getAttribute('title')).toContain('no open issues')
+  })
+
+  it('suggests the next step in the document check', () => {
+    localStorage.clear()
+    useSdd.getState().loadSample('order')
+    const { container } = render(<App />)
+    fireEvent.click(container.querySelector('.issue-summary')!)
+    const box = container.querySelector('.check-next-step')
+    expect(box).not.toBeNull()
+    // the order sample is consistent, but UC-03 has no sequence diagram yet
+    expect(box!.textContent).toContain('Next step')
+    expect(box!.textContent).toContain('UC-03')
+    // the Go button jumps to chapter 4 and closes the modal
+    const go = Array.from(box!.querySelectorAll('button')).find(b => b.textContent?.includes('Go to'))
+    expect(go).toBeDefined()
+    fireEvent.click(go!)
+    expect(container.querySelector('[role="dialog"][aria-label="Document check"]')).toBeNull()
+    expect(container.querySelector('.sidebar button.active')?.textContent).toContain('4 · Sequence Diagrams')
   })
 })

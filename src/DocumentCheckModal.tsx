@@ -1,5 +1,6 @@
 import { useSdd } from './store'
 import type { ChapterId, Issue } from './types'
+import { nextStep } from './workflow'
 
 const CHAPTER_LABEL: Record<ChapterId, string> = {
   intro: 'Introduction',
@@ -31,14 +32,20 @@ function isFocusable(issue: Issue): boolean {
  * (data model, state machine and Petri model internals + cross-chapter
  * consistency), grouped by chapter. Opened from the top-bar issue summary;
  * "Show" jumps to the offending element on the canvas, "Go to …" to the
- * chapter that has to change.
+ * chapter that has to change. On top, the next-step box suggests what to
+ * author next in the recommended order (workflow.ts).
  */
 export function DocumentCheckModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const issues = useSdd(s => s.issues)
+  const doc = useSdd(s => s.doc)
   const setChapter = useSdd(s => s.setChapter)
   const focusIssue = useSdd(s => s.focusIssue)
 
   if (!open) return null
+
+  // The guided workflow: what the analyst should do next — resolve open
+  // issues, or fill the next chapter in the recommended authoring order.
+  const step = nextStep(doc, issues)
 
   const go = (issue: Issue) => {
     // Navigate to the chapter that carries the issue, then focus the element
@@ -55,6 +62,17 @@ export function DocumentCheckModal({ open, onClose }: { open: boolean; onClose: 
           <h2>Document check</h2>
           <button onClick={onClose} aria-label="Close">✕</button>
         </div>
+        {step && (
+          <div className="check-next-step">
+            <span><strong>Next step</strong> — {step.text}</span>
+            <button
+              className="check-go"
+              onClick={() => { setChapter(step.chapter); onClose() }}
+            >
+              Go to {CHAPTER_LABEL[step.chapter]}
+            </button>
+          </div>
+        )}
         <p className="hint">
           The data model is verified within itself (names, keys, relationship endpoints), the state machine
           within itself, the Petri model by a reachable-state-space analysis (deadlocks, joins, conflicts),

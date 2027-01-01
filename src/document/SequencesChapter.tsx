@@ -5,6 +5,7 @@ import { PlantUmlView } from '../PlantUmlView'
 import { SEQ_PARTICIPANT_KINDS } from '../types'
 import type { SeqMessageKind, SeqParticipantKind, SequenceDiagram } from '../types'
 import { SequenceImportDialog } from './SequenceImportDialog'
+import { StartHere } from './StartHere'
 
 /** Message kinds offered in the editor, with the PlantUML arrow they produce. */
 const MESSAGE_KIND_OPTIONS: { value: SeqMessageKind; label: string; arrow: string }[] = [
@@ -26,6 +27,7 @@ export function SequencesChapter() {
   const diagrams = useSdd(s => s.doc.diagrams)
   const useCases = useSdd(s => s.doc.useCases)
   const addDiagram = useSdd(s => s.addDiagram)
+  const addDiagramFromUseCase = useSdd(s => s.addDiagramFromUseCase)
   const [view, setView] = useState<'edit' | 'rendered'>('edit')
   const [importOpen, setImportOpen] = useState(false)
 
@@ -50,6 +52,27 @@ export function SequencesChapter() {
         <button onClick={() => setImportOpen(true)} title="Paste PlantUML or choose a .puml file — every @startuml block becomes a new diagram">
           ⭳ Import PlantUML…
         </button>
+        {view === 'edit' && (
+          <select
+            className="seq-scaffold"
+            aria-label="New diagram from use case"
+            title="Pre-fill a new diagram from a use case's main flow: one lifeline per actor plus a System placeholder, one arrow per flow step — then refine everything"
+            value=""
+            disabled={useCases.length === 0}
+            onChange={e => {
+              if (e.target.value) addDiagramFromUseCase(e.target.value)
+            }}
+          >
+            <option value="" disabled>
+              {useCases.length === 0 ? 'New from use case… (no use cases yet)' : 'New from use case…'}
+            </option>
+            {useCases.map(uc => (
+              <option key={uc.id} value={uc.id}>
+                {uc.ref ? `${uc.ref} · ${uc.title || '(untitled)'}` : uc.title || '(untitled)'}
+              </option>
+            ))}
+          </select>
+        )}
         <span className="hint">
           {view === 'edit'
             ? '✎ Participants and messages are the source of truth — the PlantUML snippet is generated from them, everything auto-saves'
@@ -75,10 +98,19 @@ export function SequencesChapter() {
           {diagrams.map((diagram, index) => (
             <DiagramCard key={diagram.id} diagram={diagram} index={index} total={diagrams.length} />
           ))}
-          {diagrams.length === 0 && (
-            <p className="hint">No sequence diagrams yet — add the first one below.</p>
+          {diagrams.length === 0 ? (
+            <StartHere
+              title="Sequence diagrams — how a use case plays out"
+              bullets={[
+                'One diagram per use case — "New from use case…" in the toolbar turns a main flow into lifelines and arrows you then refine.',
+                'Participants and messages are the source of truth — the PlantUML snippet and the Rendered view are generated from them, they cannot drift.',
+                'Already have PlantUML? Import it with "Import PlantUML…".',
+              ]}
+              actions={<button className="primary" onClick={addDiagram}>+ Add sequence diagram</button>}
+            />
+          ) : (
+            <button className="primary add-block" onClick={addDiagram}>+ Add sequence diagram</button>
           )}
-          <button className="primary add-block" onClick={addDiagram}>+ Add sequence diagram</button>
         </div>
       )}
 

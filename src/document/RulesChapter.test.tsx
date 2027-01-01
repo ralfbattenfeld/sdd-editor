@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fireEvent, render } from '@testing-library/react'
 import { RulesChapter } from './RulesChapter'
 import { useSdd } from '../store'
+import { sampleDocument } from '../sample'
 
 describe('RulesChapter — full-width rule cards', () => {
   it('draws one card per rule on a full-width page', () => {
@@ -44,5 +45,20 @@ describe('RulesChapter — full-width rule cards', () => {
       target: { value: 'A much longer, more comfortable rule text.' },
     })
     expect(useSdd.getState().doc.rules[0].description).toBe('A much longer, more comfortable rule text.')
+  })
+
+  it('shows the start-here card when the chapter is empty', () => {
+    useSdd.getState().loadDoc({ ...sampleDocument(), rules: [] })
+    const { container } = render(<RulesChapter />)
+    const card = container.querySelector('.start-here')
+    expect(card).not.toBeNull()
+    expect(card!.textContent).toContain('Functional rules')
+    // the card carries the button that starts the chapter
+    const addButton = Array.from(container.querySelectorAll('button'))
+      .find(b => b.textContent?.includes('+ Add rule'))
+    expect(addButton).toBeDefined()
+    // the trailing "+ Add rule" is not duplicated below the card
+    expect(Array.from(container.querySelectorAll('button'))
+      .filter(b => b.textContent?.includes('+ Add rule'))).toHaveLength(1)
   })
 })

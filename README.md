@@ -32,6 +32,40 @@ The two built-in sample documents are also written as loadable files into
 npm run generate:samples
 ```
 
+## Authoring workflow
+
+The editor guides a business analyst through a recommended order — the sidebar
+shows a **status dot** per chapter (grey = no content yet · green = content, no
+open issues · amber = open issues), every empty chapter carries a **Start
+here** card explaining what belongs in it, and the **document check** suggests
+the **next step**:
+
+1. **Start from something** — load a sample (top bar) or an existing document
+   (*Load…*); the data model imports from DBML/SQL and diagrams from PlantUML,
+   so typing is the exception, not the rule.
+2. **Introduction (ch. 1)** — overview, scope, actors: the vocabulary the
+   other chapters reuse (actor names must match — the check enforces it).
+3. **Use cases (ch. 3)** — what users do: one card per goal, in business
+   language. Rule references can be added afterwards.
+4. **Functional rules (ch. 6)** — extract the constraints behind the flows as
+   BR-/NFR- cards, then reference them from the use cases: "Exercised by"
+   lights up in the rule card header, unexercised rules get flagged.
+5. **Data model (ch. 2)** — every data-flavoured rule becomes a column; or
+   import the existing schema and skip the typing.
+6. **Sequence diagrams (ch. 4)** — one per use case. **New from use case…**
+   scaffolds a diagram from the main flow (a lifeline per actor plus a
+   `System` placeholder, one arrow per flow step) — refine the skeleton
+   instead of building from scratch.
+7. **State machine (ch. 5)** — only if the domain has a lifecycle; every
+   transition references a use case and a test case.
+8. **Petri model (ch. 7)** — for a guided document it is *derived* from the
+   machine (*From state machine*); reviewing its analysis is enough, editing
+   it by hand is optional power-user territory.
+
+Throughout, the **document check** (top bar) is the referee: zero
+errors/warnings means consistent, info notes are coverage hints — and its
+*Next step* box always says what to author next.
+
 ## What the prototype does
 
 **Document chapters**
@@ -68,6 +102,11 @@ npm run generate:samples
   view shows every diagram live via Kroki. Removing a participant cleans up its
   messages. Export files carry the tables (authoritative) *and* the PlantUML
   block; hand-written PlantUML-only blocks import via a fallback parser.
+  **New from use case…** (chapter view bar) scaffolds a diagram from a use
+  case's main flow — one lifeline per actor plus a `System` placeholder, a sync
+  arrow per actor step and a return arrow per system response
+  (`src/sequenceScaffold.ts`) — so the analyst refines a skeleton instead of
+  building from scratch.
   **⭳ Import PlantUML…** (chapter view bar) turns existing PlantUML into
   editable diagrams: paste source or choose a `.puml` file, preview every
   parsed block live (participants, messages, and an honest list of what was
@@ -286,8 +325,11 @@ The data model, the state machine and the Petri model are verified *within
 themselves*, and the **document check** verifies *between* the chapters, so the
 definitions stay consistent with each other. Every issue carries the chapter to
 fix; click the summary in the top bar to open it, then *Show* (canvas) or *Go
-to …* (chapter). Issues are also flagged inline: the offending UC ref / rule
-ref / diagram / entity turns red in its chapter.
+to …* (chapter). On top, the **Next step** box suggests what to do next —
+resolve open issues, or fill the next chapter in the recommended authoring
+order (see *Authoring workflow* above; `src/workflow.ts`). Issues are also
+flagged inline: the offending UC ref / rule ref / diagram / entity turns red in
+its chapter.
 
 | Check | Severity |
 |---|---|
@@ -402,6 +444,8 @@ src/
 ├── dbml.ts           # data model ↔ DBML source + SQL DDL (via @dbml/core: parse, export, import)
 ├── validation.ts     # verification rules — state machine + data model (pure functions over the model)
 ├── crosscheck.ts     # cross-chapter consistency checks (UC ↔ rules ↔ transitions ↔ diagrams)
+├── workflow.ts       # guided authoring: sidebar chapter statuses + next-step suggestion (pure)
+├── sequenceScaffold.ts # chapter 4: use-case main flow → diagram skeleton (pure)
 ├── petri.ts          # Petri-net derivation of the state machine (pure: places, bars, arcs, marking)
 ├── petrianalysis.ts  # chapter 7: firing semantics + reachable-state-space analysis (pure)
 ├── pnml.ts           # chapter 7: PNML 2.0 export (Renew / WoPeR / CPN Tools)
@@ -422,6 +466,7 @@ src/
 │   ├── UseCasesChapter.tsx     # structured use cases + diagram view (chapter 3)
 │   ├── SequencesChapter.tsx    # structured sequence diagrams + rendered view (chapter 4)
 │   ├── SequenceImportDialog.tsx # paste/file PlantUML → live preview → import (chapter 4)
+│   ├── StartHere.tsx        # the "start here" card empty chapters show (guided workflow)
 │   └── RulesChapter.tsx        # structured functional rules (chapter 6)
 ├── datamodel/
 │   ├── DataModelWorkspace.tsx  # toolbar + canvas + resizable panel layout (chapter 2)

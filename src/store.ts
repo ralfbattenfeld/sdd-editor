@@ -13,6 +13,7 @@ import { validateDocument } from './crosscheck'
 import { derivePetriFromMachine } from './petri'
 import { fire, initialMarking } from './petrianalysis'
 import type { Marking } from './petrianalysis'
+import { scaffoldDiagramFromUseCase } from './sequenceScaffold'
 import type { ParsedSequenceDiagram } from './seqimport'
 
 const STORAGE_KEY = 'sdd-editor-prototype:v1'
@@ -146,6 +147,8 @@ export interface SddStore {
   moveUseCase(id: string, delta: number): void
 
   addDiagram(): void
+  /** Chapter 4: pre-fill a new diagram from a use case's main flow (scaffolding). */
+  addDiagramFromUseCase(useCaseId: string): void
   updateDiagram(id: string, patch: Partial<Omit<SequenceDiagram, 'id'>>): void
   removeDiagram(id: string): void
   moveDiagram(id: string, delta: number): void
@@ -336,6 +339,17 @@ export const useSdd = create<SddStore>()((set, get) => {
         messages: [],
       }
       commit({ ...get().doc, diagrams: [...diagrams, diagram] })
+    },
+
+    // Scaffolding: the use case's main flow becomes lifelines and arrows the
+    // analyst then refines (see sequenceScaffold.ts).
+    addDiagramFromUseCase: useCaseId => {
+      const uc = get().doc.useCases.find(u => u.id === useCaseId)
+      if (!uc) return
+      commit({
+        ...get().doc,
+        diagrams: [...get().doc.diagrams, scaffoldDiagramFromUseCase(uc, uid)],
+      })
     },
 
     updateDiagram: (id, patch) =>

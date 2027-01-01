@@ -3,6 +3,7 @@ import { useSdd } from '../store'
 import { toUseCasePlantUml } from '../exporters'
 import { PlantUmlView } from '../PlantUmlView'
 import type { FlowExtension, FlowStep, UseCase } from '../types'
+import { StartHere } from './StartHere'
 
 /**
  * Chapter 3 — structured use cases, aligned with my-sdd/templates/use-case.md:
@@ -51,10 +52,19 @@ export function UseCasesChapter() {
           {useCases.map((useCase, index) => (
             <UseCaseCard key={useCase.id} useCase={useCase} index={index} total={useCases.length} />
           ))}
-          {useCases.length === 0 && (
-            <p className="hint">No use cases yet — add the first one below.</p>
+          {useCases.length === 0 ? (
+            <StartHere
+              title="Use cases — what users do with the system"
+              bullets={[
+                'One card per thing a user wants to achieve — in business language: actor, trigger, goal, main flow, extensions, postcondition.',
+                'Business rules (chapter 6) can be referenced afterwards — the rule list on each card links both chapters, and unexercised rules are flagged.',
+                'Stuck? Load a sample document from the top bar and edit it.',
+              ]}
+              actions={<button className="primary" onClick={addUseCase}>+ Add use case</button>}
+            />
+          ) : (
+            <button className="primary add-block" onClick={addUseCase}>+ Add use case</button>
           )}
-          <button className="primary add-block" onClick={addUseCase}>+ Add use case</button>
         </div>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useSdd } from '../store'
+import { StartHere } from './StartHere'
 
 /**
  * Chapter 6 — structured functional rules, aligned with the my-sdd Business
@@ -94,8 +95,19 @@ export function RulesChapter() {
         })}
       </div>
 
-      {rules.length === 0 && <p className="hint">No rules yet — add the first one below.</p>}
-      <button className="primary add-block" onClick={addRule}>+ Add rule</button>
+      {rules.length === 0 ? (
+        <StartHere
+          title="Functional rules — the constraints behind the flows"
+          bullets={[
+            'One card per constraint the use cases (chapter 3) run into — required, unique, well-formed, allowed. BR- for business rules, NFR- for quality goals and SLAs.',
+            'Then reference each rule from the use case that exercises it — "Exercised by" lights up here, and rules no use case references are flagged.',
+            'Write rules in business language; the source (regulation, stakeholder, decision) keeps them traceable.',
+          ]}
+          actions={<button className="primary" onClick={addRule}>+ Add rule</button>}
+        />
+      ) : (
+        <button className="primary add-block" onClick={addRule}>+ Add rule</button>
+      )}
 
       <p className="hint">
         The <strong>Exercised by</strong> list in each card header is derived from chapter 3 — add a

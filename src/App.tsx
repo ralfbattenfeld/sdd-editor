@@ -14,6 +14,9 @@ import { DataModelWorkspace } from './datamodel/DataModelWorkspace'
 import { ExportModal } from './statemachine/ExportModal'
 import { DocumentCheckModal } from './DocumentCheckModal'
 import { CouplingMap } from './CouplingMap'
+import { StartHere } from './document/StartHere'
+import { chapterStatuses, hasContent } from './workflow'
+import type { ChapterStatus } from './workflow'
 
 const CHAPTERS: { id: ChapterId; title: string }[] = [
   { id: 'intro', title: '1 · Introduction' },
@@ -24,6 +27,13 @@ const CHAPTERS: { id: ChapterId; title: string }[] = [
   { id: 'rules', title: '6 · Functional Rules' },
   { id: 'petri', title: '7 · Petri Model' },
 ]
+
+/** The sidebar dot tooltip per chapter status. */
+const STATUS_HINT: Record<ChapterStatus, string> = {
+  empty: 'no content yet',
+  done: 'content — no open issues',
+  attention: 'open issues — see the document check',
+}
 
 export default function App() {
   const doc = useSdd(s => s.doc)
@@ -43,6 +53,8 @@ export default function App() {
 
   const errorCount = issues.filter(i => i.severity === 'error').length
   const warningCount = issues.filter(i => i.severity === 'warning').length
+  // the guided workflow: a status dot per sidebar chapter
+  const statuses = chapterStatuses(doc, issues)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -114,15 +126,21 @@ export default function App() {
       <div className="body">
         <nav className="sidebar" aria-label="Chapters">
           <div className="sidebar-heading">SDD chapters</div>
-          {CHAPTERS.map(c => (
-            <button
-              key={c.id}
-              className={chapter === c.id ? 'active' : ''}
-              onClick={() => setChapter(c.id)}
-            >
-              {c.title}
-            </button>
-          ))}
+          {CHAPTERS.map(c => {
+            const status = statuses[c.id]
+            return (
+              <button
+                key={c.id}
+                className={chapter === c.id ? 'active' : ''}
+                onClick={() => setChapter(c.id)}
+                title={`${c.title} — ${STATUS_HINT[status]}`}
+              >
+                {/* the dot is decoration; the status travels in the button's title */}
+                <span className={`sidebar-dot ${status}`} aria-hidden="true" />
+                {c.title}
+              </button>
+            )
+          })}
           <div className="sidebar-foot">
             Prototype — the document is persisted in your browser (localStorage). Use <strong>Export… → Document JSON</strong> to keep a copy.
           </div>
@@ -135,6 +153,16 @@ export default function App() {
           {chapter === 'intro' && (
             <div className="chapter-page">
               <div className="chapter-hint-line">✎ Editable rich text — click into the text and type; changes are saved automatically</div>
+              {!hasContent('intro', doc) && (
+                <StartHere
+                  title="Introduction — the vocabulary of the document"
+                  bullets={[
+                    'Overview — what the system does, and for whom.',
+                    'Scope — what is in scope, what is deliberately out.',
+                    'Actors — who uses the system; the same names appear in the use cases (chapter 3) and as diagram lifelines (chapter 4).',
+                  ]}
+                />
+              )}
               <ChapterEditor
                 key="intro"
                 html={doc.intro}

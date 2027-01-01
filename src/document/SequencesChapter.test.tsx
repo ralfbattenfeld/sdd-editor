@@ -101,6 +101,30 @@ describe('SequencesChapter', () => {
     expect(message.kind).toBe('sync')
   })
 
+  it('scaffolds a diagram from a use case through the picker', () => {
+    const container = openChapter()
+    const before = useSdd.getState().doc.diagrams.length
+    const select = container.querySelector<HTMLSelectElement>('select[aria-label="New diagram from use case"]')
+    expect(select, 'scaffold picker in the chapter view bar').not.toBeNull()
+
+    fireEvent.change(select!, { target: { value: useSdd.getState().doc.useCases[0].id } })
+    const diagrams = useSdd.getState().doc.diagrams
+    expect(diagrams).toHaveLength(before + 1)
+    const scaffolded = diagrams.at(-1)!
+    expect(scaffolded.useCase).toBe('UC-01')
+    expect(scaffolded.title).toBe('Place order')
+    expect(scaffolded.participants.some(p => p.name === 'Customer' && p.kind === 'actor')).toBe(true)
+    expect(scaffolded.participants.some(p => p.name === 'System' && p.kind === 'boundary')).toBe(true)
+    expect(scaffolded.messages.length).toBeGreaterThan(0)
+
+    // the picker falls back to its placeholder, the new card is on the page
+    expect(select!.value).toBe('')
+    const cards = container.querySelectorAll('section.seq-card')
+    expect(cards).toHaveLength(before + 1)
+    const title = cards[cards.length - 1].querySelector<HTMLInputElement>('input.uc-title')
+    expect(title?.value).toBe('Place order')
+  })
+
   it('imports a pasted PlantUML block through the dialog', () => {
     const container = openChapter()
     const before = useSdd.getState().doc.diagrams.length
