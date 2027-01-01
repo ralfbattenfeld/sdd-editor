@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "generate:samples": "esbuild scripts/generate-samples.ts --bundle --platform=node --format=esm --external:jsdom --outfile=scripts/.generate-samples.mjs --log-level=warning && node scripts/.generate-samples.mjs"
+    "generate:samples": "esbuild scripts/generate-samples.ts --bundle --platform=node --format=esm --external:jsdom --outfile=scripts/.generate-samples.mjs --log-level=warning && node scripts/.generate-samples.mjs",
+    "convert:ptp-pub": "esbuild scripts/convert-ptp-pub.ts --bundle --platform=node --format=esm --external:jsdom --outfile=scripts/.convert-ptp-pub.mjs --log-level=warning && node scripts/.convert-ptp-pub.mjs"
   },
   "dependencies": {
     "@dbml/core": "^13.1.1",
