@@ -70,7 +70,7 @@ describe('PlantUmlView', () => {
     fireEvent.load(img)
     // Give a (wrongly) scheduled update a chance to surface, then assert.
     await new Promise(resolve => setTimeout(resolve, 50))
-    expect(img.style.width).toBe('')
+    expect(img.style.width).toBe('100%')
   })
 
   it('drops the previous sizing decision when a new diagram arrives', async () => {
@@ -82,7 +82,39 @@ describe('PlantUmlView', () => {
     })
     // A different diagram must not inherit the old forced width.
     await rerender(<PlantUmlView source="@startuml C -> D @enduml" title="Diagram" alt="the diagram" />)
-    expect(img.style.width).toBe('')
+    expect(img.style.width).toBe('100%')
+  })
+
+  it('zooms the diagram with the +/− control and resets from the percentage', async () => {
+    const { img, frame, container } = await renderDiagram()
+    setGeometry(frame, img, 900, 600)
+    fireEvent.load(img)
+    expect(img.style.width).toBe('100%')
+    const zoomIn = container.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!
+    const zoomOut = container.querySelector<HTMLButtonElement>('[aria-label="Zoom out"]')!
+    const reset = container.querySelector<HTMLButtonElement>('[aria-label="Reset the zoom to 100 %"]')!
+    fireEvent.click(zoomIn)
+    expect(img.style.width).toBe('125%')
+    fireEvent.click(zoomIn)
+    expect(img.style.width).toBe('150%')
+    fireEvent.click(zoomOut)
+    expect(img.style.width).toBe('125%')
+    // the percentage is the way back to the base size
+    expect(reset.disabled).toBe(false)
+    fireEvent.click(reset)
+    expect(img.style.width).toBe('100%')
+    expect(reset.disabled).toBe(true)
+  })
+
+  it('scales the intrinsic-width takeover with the zoom too', async () => {
+    const { img, frame, container } = await renderDiagram()
+    setGeometry(frame, img, 900, 2000)
+    fireEvent.load(img)
+    expect(img.style.width).toBe('2000px')
+    fireEvent.click(container.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!)
+    expect(img.style.width).toBe('2500px')
+    fireEvent.click(container.querySelector<HTMLButtonElement>('[aria-label="Zoom out"]')!)
+    expect(img.style.width).toBe('2000px')
   })
 
   it('retries a throttled render automatically instead of staying blank', async () => {
