@@ -73,7 +73,16 @@ function splitCells(line: string): string[] {
 /** Markdown table cell splitter (kept as a named helper for readability). */
 const mdCells = splitCells
 
-const isTableSep = (line: string): boolean => /^\|?[\s:-]+\|/.test(line.trim()) && line.includes('-')
+/**
+ * A table separator row — every cell is dashes, optionally with alignment
+ * colons (`|---|:--:|`). The old prefix check (`^\|?[\s:-]+\|`) also matched
+ * *data* rows whose first cell is empty and that carry a hyphen anywhere
+ * (`|  | Failure flow | @TODO - ... |`) — those were silently dropped.
+ */
+const isTableSep = (line: string): boolean => {
+  const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|')
+  return cells.length > 0 && cells.every(c => /^\s*:?-+:?\s*$/.test(c))
+}
 
 /* ================= PlantUML (re-)parsing ================= */
 
@@ -1517,8 +1526,18 @@ function parseStateMachineAdoc(lines: string[]): StateMachine {
       continue
     }
     if (line.trim().startsWith('[cols=')) {
+      // The transition table is the one whose *header* has the 8 columns —
+      // counted from the header row, because data rows lose a trailing empty
+      // cell in the cell split (an empty Test ref column would drop the row
+      // to 7 cells and the table would be mistaken for another one).
+      let j = i + 1
+      while (j < lines.length && lines[j].trim() !== '|===') j += 1
+      j += 1 // the header row
+      const header = (lines[j] ?? '').trim()
       const { rows, next } = adocTableRows(lines, i)
-      if (rows.length > 0 && rows[0].length >= 8) tableRows.push(...rows)
+      if (header.startsWith('|') && splitCells(header).length >= 8 && rows.length > 0) {
+        tableRows.push(...rows)
+      }
       i = next - 1
     }
   }

@@ -62,6 +62,28 @@ describe('Markdown round-trip', () => {
     expect(withoutPositions(comparable(imported!))).toEqual(withoutPositions(comparable(doc)))
   })
 
+  it('keeps extension rows whose first cell is empty and that contain a hyphen', () => {
+    // The separator-row check used to match data rows by prefix (`^\|?[\s:-]+\|`)
+    // and then look for *any* hyphen in the line — an extension with an empty
+    // Step cell and a "BR-01" or "@TODO -" in its behaviour was silently dropped.
+    const doc = sampleDocument()
+    doc.useCases[0].extensions.push({
+      id: 'uc-01-x3',
+      step: '',
+      condition: 'Failure flow',
+      behavior: '@TODO - invalid trade (BR-01), see OP-21.',
+      backTo: '— (end)',
+    })
+    const md = toMarkdown(doc)
+    expect(md).toContain('|  | Failure flow | @TODO - invalid trade (BR-01), see OP-21. | — (end) |')
+    const imported = fromMarkdown(md)
+    expect(imported).not.toBeNull()
+    expect(imported!.useCases[0].extensions).toHaveLength(3)
+    expect(imported!.useCases[0].extensions[2]).toMatchObject({
+      step: '', condition: 'Failure flow', behavior: '@TODO - invalid trade (BR-01), see OP-21.',
+    })
+  })
+
   it('round-trips the sequence diagram’s use-case link', () => {
     const doc = sampleDocument()
     const md = toMarkdown(doc)
@@ -112,6 +134,21 @@ describe('AsciiDoc export', () => {
     const imported = fromAsciiDoc(toAsciiDoc(doc))
     expect(imported).not.toBeNull()
     expect(withoutPositions(comparable(imported!))).toEqual(withoutPositions(comparable(doc)))
+  })
+
+  it('keeps transitions whose Test ref column is empty', () => {
+    // The transition table was recognised by the column count of its first
+    // *data* row — but a row whose last cell is empty loses that cell in the
+    // split, so an empty Test ref column dropped the table to 7 cells and the
+    // importer fell back to the PlantUML block (which adds the final states'
+    // implicit exits as phantom transitions). The header row is the reliable
+    // column count.
+    const doc = sampleDocument()
+    for (const t of doc.machine.transitions) t.testRef = ''
+    const imported = fromAsciiDoc(toAsciiDoc(doc))
+    expect(imported).not.toBeNull()
+    expect(imported!.machine.transitions).toHaveLength(doc.machine.transitions.length)
+    expect(imported!.machine.transitions.every(t => t.testRef === '')).toBe(true)
   })
 
   it('round-trips the sequence diagram’s use-case link', () => {
