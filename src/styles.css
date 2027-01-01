@@ -553,19 +553,26 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
 }
 
 /* ---------- chapter 6: functional rules ---------- */
-.rules-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
-.rules-table th {
-  text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
-  color: #94a3b8; padding: 8px 10px; border-bottom: 1px solid #e2e8f0; background: #f8fafc;
+/* The rules chapter uses the whole page width — the text areas are the
+   content, and a cramped column makes them miserable to maintain. */
+.chapter-page-wide { max-width: none; }
+.rules-list { display: flex; flex-direction: column; gap: 14px; }
+.rule-card {
+  background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+  padding: 14px 16px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
-.rules-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
-.rules-table tr:last-child td { border-bottom: none; }
-.rules-table input, .rules-table textarea { width: 100%; }
-.rules-table textarea { resize: vertical; }
-.rules-table .rule-ref { font-weight: 700; color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; }
-.rules-table .rule-exercised { font-size: 12.5px; color: #334155; }
-.rules-table .rule-actions { white-space: nowrap; }
-.rules-table .rule-actions button { padding: 3px 8px; font-size: 12px; margin-right: 4px; }
+.rule-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.rule-header .rule-ref {
+  width: 120px; flex-shrink: 0;
+  font-weight: 700; color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe;
+}
+.rule-exercised { font-size: 12.5px; color: #334155; }
+.rule-card .uc-field { margin-bottom: 10px; }
+.rule-card .uc-field:last-child { margin-bottom: 0; }
+.rule-card textarea {
+  width: 100%; box-sizing: border-box; resize: vertical;
+  line-height: 1.55; min-height: 0;
+}
 
 /* ---------- chapter 7: the independent petri model ---------- */
 
@@ -755,8 +762,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
   .uc-grid { grid-template-columns: 1fr; }
   .usecase-header { flex-wrap: wrap; }
   .usecase-header .uc-title { flex: 1 1 100%; order: -1; }
-  .rules-table { font-size: 13px; }
-  .rules-table td, .rules-table th { padding: 6px; }
+  .rule-card { padding: 12px; }
 
   /* export modal fits the viewport */
   .modal { width: 94vw; max-height: 90vh; padding: 12px; }

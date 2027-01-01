@@ -79,8 +79,9 @@ npm run generate:samples
   notes and activation bars are skipped **with a warning**, because the model
   is a flat message list.
 - **Chapter 5** is the state machine workspace.
-- **Chapter 6 · Functional Rules** — *structured* table (Rule ID | Description
-  | Source), BR-/NFR- refs, reorderable; an **Exercised by** column derived
+- **Chapter 6 · Functional Rules** — full-width rule cards (Rule ID,
+  Description, Source — both text areas span the whole page), BR-/NFR- refs,
+  reorderable; each card header shows the use cases that exercise it, derived
   from chapter 3's rule references.
 - **Chapter 7 · Petri Model** — an **independent, editable Petri net**: its own
   places (circles with initial tokens), transitions (bars) and arcs, with a
