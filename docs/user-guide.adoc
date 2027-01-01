@@ -110,6 +110,8 @@ work you want to keep, export it first (*Export…* → *Document JSON*).
   no open issues), amber (open issues to resolve).
 * *Workspace* — the active chapter: its canvas/tables, a bottom panel, and chapter-specific toolbar actions.
 
+image::images/01-overview.png[The editor with the kitchensink sample loaded — top bar, chapter sidebar with status dots, chapter 1,700]
+
 === Autosave — and keeping a copy
 
 The document (title, all chapters, the state machine) auto-saves to your browser's local storage as you
@@ -176,6 +178,8 @@ not the editing surface.
 * *Adding a relationship creates the FK column* on the many side (reusing an existing `<entity>_id` when it
   is there), typed like the referenced key — you never type FK columns by hand.
 
+image::images/07-data-model.png[The data-model canvas — entity boxes with PK/FK/NN/UQ/INC badges and cardinality edges,700]
+
 === The tabs
 
 * *DBML* — the generated DBML source (read-only; the structured editors own the model) plus its live
@@ -212,6 +216,10 @@ One card per user goal, mirroring the classic use-case template:
 The *Diagram* view (toggle at the top of the chapter) renders the **use case diagram** — actors → use cases
 → relations — from the same model.
 
+image::images/03-use-cases.png[The use-case cards — fields, main-flow and extensions tables, exercised rules,700]
+
+image::images/04-use-case-diagram.png[The rendered use case diagram — actors, use cases and their «include»/«extend» relations,700]
+
 == Chapter 4 · Sequence diagrams
 
 One card per diagram, structured and interactive:
@@ -229,6 +237,8 @@ One card per diagram, structured and interactive:
 Cleanup is automatic: removing a participant removes its messages, removing a fragment releases its
 messages.
 
+image::images/05-sequence-diagrams.png[The sequence-diagram cards — participants, messages and fragment tables,700]
+
 === Building one fast
 
 * *New from use case…* (chapter view bar) scaffolds a diagram from a use case's main flow — one lifeline
@@ -239,6 +249,8 @@ messages.
   skipped, e.g. notes and activation bars), then import.
 * The *PlantUML snippet is generated* from the tables (shown per card, copyable), and the *Rendered* view
   shows every diagram live. The tables are authoritative — diagram and model can never drift apart.
+
+image::images/06-sequence-rendered.png[The rendered sequence diagrams with the zoom control — 25–400 % with scroll frames,700]
 
 == Chapter 5 · State machine
 
@@ -253,6 +265,8 @@ The state-machine workspace: canvas above, a full-width panel below.
 * *Petri view* (toolbar toggle next to *+ Add state*): the machine derived as a Petri net with the live
   *token* — while the simulation runs, the token moves with every event. Read-only: it can never drift from
   the machine.
+
+image::images/08-state-machine.png[The state-machine canvas — states, transitions and the entry dot,700]
 
 === The bottom panel
 
@@ -273,6 +287,10 @@ double-click or `Home` resets). The height persists. Tabs:
 ** guards with multiple matches resolve to the transition whose guard holds;
 ** the log records every step (*Undo* / *Restart* / *Stop*); reaching a final state ends the walk.
 * *Diagram* — the rendered PlantUML diagram of the machine, live and debounced.
+
+image::images/09-transition-table.png[The transition table — the my-sdd columns, two-way bound to the canvas,700]
+
+image::images/10-simulation.png[The simulation — the current state glows, fired events in the log,700]
 
 == Chapter 6 · Functional rules
 
@@ -298,6 +316,8 @@ lives its own life: the net expresses concurrency and synchronization a single-t
 * *Auto layout* grids the places.
 * *From state machine* replaces the net with the standard embedding of chapter 5 — one-shot, with a
   confirmation. After that, the two chapters live their own lives.
+
+image::images/11-petri-model.png[The Petri canvas — places with initial tokens, transitions and arcs,700]
 
 === Firing semantics and simulation
 
@@ -382,6 +402,8 @@ to the element on the canvas, *Go to …* opens the chapter. On top, the *Next s
 author next. Issues are also flagged inline: the offending UC ref / rule ref / diagram / entity turns red
 in its chapter.
 
+image::images/02-document-check.png[The document check — issues per chapter and the suggested next step,700]
+
 == The coupling map
 
 The *🗺 Coupling map* button (top bar) opens a full-screen graph of every entity that carries a
@@ -400,6 +422,8 @@ transitions grouped in a band under the use cases they trigger):
 
 The map is a pure function over the model — deterministic and stable across edits. It is the fastest way to
 *see* the document's traceability: every anchor, every gap.
+
+image::images/12-coupling-map.png[The coupling map — rules, use cases, diagrams and transitions as one graph,700]
 
 == Import and export
 
@@ -433,6 +457,8 @@ The *Export…* dialog offers:
 
 Chapter-level exports live in the chapter toolbars: *Export DBML* / *Export DDL* (ch. 2) and *Export PNML*
 (ch. 7).
+
+image::images/13-export.png[The export dialog — Markdown, AsciiDoc, diagram exports and Document JSON,700]
 
 === The samples
 

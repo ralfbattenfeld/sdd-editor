@@ -2,5 +2,7 @@ node_modules
 dist
 *.local
 .DS_Store
+.idea/
 scripts/.generate-samples.mjs
 scripts/.convert-ptp-pub.mjs
+.~lock.*#
