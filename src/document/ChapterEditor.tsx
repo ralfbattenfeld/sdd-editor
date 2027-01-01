@@ -63,6 +63,17 @@ export function ChapterEditor({ html, onChange, onReady }: Props) {
     if (editor) onReadyRef.current?.(editor)
   }, [editor])
 
+  // A document load (Load…, a sample, a migration) swaps the whole document
+  // under this component — the editor must follow, or the old chapter stays
+  // on screen and the next keystroke would write the old text into the new
+  // document. emitUpdate: false keeps the sync from bouncing back into the
+  // store as an edit.
+  useEffect(() => {
+    if (editor && editor.getHTML() !== html) {
+      editor.commands.setContent(html, { emitUpdate: false })
+    }
+  }, [editor, html])
+
   if (!editor) return <div className="hint">Loading editor…</div>
 
   return (

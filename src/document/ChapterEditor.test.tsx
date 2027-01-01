@@ -22,6 +22,26 @@ describe('ChapterEditor', () => {
     expect(surface?.getAttribute('contenteditable')).toBe('true')
   })
 
+  it('follows a document swap — the editor shows the new chapter without reporting an edit', async () => {
+    const changes: string[] = []
+    let editor: Editor | null = null
+    const { rerender, container } = render(
+      <ChapterEditor html="<p>Order lifecycle</p>" onChange={html => changes.push(html)} onReady={e => { editor = e }} />,
+    )
+    await waitFor(() => expect(editor).not.toBeNull())
+
+    // Load… swaps the whole document under the component — same key, no remount
+    rerender(
+      <ChapterEditor html="<p>Member registry</p>" onChange={html => changes.push(html)} onReady={e => { editor = e }} />,
+    )
+
+    // scope to this render's container — earlier tests leave their DOM mounted
+    await waitFor(() => expect(container.querySelector('.ProseMirror')?.textContent).toContain('Member registry'))
+    expect(container.querySelector('.ProseMirror')?.textContent).not.toContain('Order lifecycle')
+    // the sync must not bounce back into the store as an edit
+    expect(changes).toHaveLength(0)
+  })
+
   it('reports every edit through onChange (the store wiring)', async () => {
     const changes: string[] = []
     let editor: Editor | null = null
