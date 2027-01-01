@@ -27,6 +27,13 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: The skill CLI bundle is current
+        run: |
+          npm run build:skill
+          if ! git diff --exit-code -- .agents/skills/sdd-document/scripts/sdd.mjs; then
+            echo "::error::.agents/skills/sdd-document/scripts/sdd.mjs is stale — run npm run build:skill and commit the result."
+            exit 1
+          fi
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

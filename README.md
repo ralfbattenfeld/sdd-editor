@@ -505,9 +505,16 @@ src/
     └── PetriAnalysisPanel.tsx    # net analysis issues, click-to-focus
 
 scripts/
-└── generate-samples.ts # writes samples/ from the two sample builders (npm run generate:samples)
+├── generate-samples.ts # writes samples/ from the two sample builders (npm run generate:samples)
+├── convert-ptp-pub.ts  # converts a PTP-PUB bundle into a loadable document (npm run convert:ptp-pub)
+└── sdd-cli.ts          # the contract CLI (inspect / diff) — bundled into the skill by npm run build:skill
 
 samples/               # the two sample documents as loadable files (JSON + Markdown each)
+
+.agents/skills/sdd-document/
+├── SKILL.md           # the agent workflow: inspect, read, track updates, produce traceable output
+├── references/        # schema, id scheme, validation catalog, carrier rules
+└── scripts/sdd.mjs    # the bundled CLI (built from sdd-cli.ts — npm run build:skill)
 ```
 
 Key decisions:
@@ -523,6 +530,23 @@ Key decisions:
   carries its chapter, so the UI can group, navigate and highlight without
   re-deriving anything.
 - **No backend yet.** localStorage persistence is enough to evaluate the UX.
+
+## The exported document as a contract — the agent skill
+
+The exported Document JSON is the living contract between the business-analysis side and the technical SDD
+process: BAs author and update it here, the technical side consumes it with coding agents. `.agents/skills/
+sdd-document/` ships that consumption as an agent skill (Claude, OpenCode, and other agents): a workflow (inspect
+before consuming, diff BA updates, cite stable references, produce traceable output) plus references distilled from
+this source — the field-by-field schema, the id scheme, the full validation catalog, and the carrier rules.
+
+Its tool, `scripts/sdd.mjs`, is bundled from `scripts/sdd-cli.ts` by `npm run build:skill` — the very validators
+the editor runs, so the skill cannot drift from the format. The CI deploys check that the committed bundle is
+current. Run it by hand any time:
+
+```bash
+node .agents/skills/sdd-document/scripts/sdd.mjs inspect samples/order-lifecycle.json
+node .agents/skills/sdd-document/scripts/sdd.mjs diff old.json new.json
+```
 
 ## Next steps (toward a real tool)
 
