@@ -16,6 +16,27 @@ const KROKI_URL = 'https://kroki.io'
 /** Diagram languages Kroki renders (the endpoints this app uses). */
 export type KrokiDiagramType = 'plantuml' | 'dbml'
 
+/**
+ * A render request the server refused. `status` carries the HTTP status (or
+ * stays undefined for network failures) so callers can tell a transient
+ * refusal — 429/5xx, the free server throttles bursts — from a bad diagram
+ * source (400), which no retry will fix.
+ */
+export class KrokiRenderError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message)
+    this.name = 'KrokiRenderError'
+  }
+}
+
+/** Worth retrying: the server throttled, broke or the network failed — not a bad source. */
+export function isTransientRenderError(err: unknown): boolean {
+  return !(err instanceof KrokiRenderError)
+    || err.status === undefined
+    || err.status === 429
+    || err.status >= 500
+}
+
 export async function renderKroki(type: KrokiDiagramType, source: string, signal?: AbortSignal): Promise<string> {
   const response = await fetch(`${KROKI_URL}/${type}/svg`, {
     method: 'POST',
@@ -25,7 +46,10 @@ export async function renderKroki(type: KrokiDiagramType, source: string, signal
   })
   if (!response.ok) {
     const detail = await response.text().catch(() => '')
-    throw new Error(`render server responded ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`)
+    throw new KrokiRenderError(
+      `render server responded ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`,
+      response.status,
+    )
   }
   const blob = await response.blob()
   return URL.createObjectURL(blob)

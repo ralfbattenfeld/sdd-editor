@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { SyntheticEvent } from 'react'
-import { renderKroki } from './plantuml'
+import { isTransientRenderError, renderKroki } from './plantuml'
 import type { KrokiDiagramType } from './plantuml'
 
 interface Props {
@@ -25,7 +25,16 @@ interface Props {
  * that intrinsic size with the frame scrolling — shrinking it to the width
  * would render its text unreadable. Diagrams that fit keep scaling to the
  * width.
+ *
+ * Loading a new document swaps every diagram's source at once; the public
+ * Kroki server throttles such bursts, so a transiently refused render is
+ * retried with backoff instead of leaving the diagram unrendered until the
+ * user refreshes.
  */
+const RENDER_DEBOUNCE_MS = 600
+/** Backoff waits for the automatic retries after a transient refusal. */
+const RENDER_RETRY_DELAYS_MS = [1000, 2500, 5000]
+
 export function PlantUmlView({ source, title, alt, diagramType = 'plantuml' }: Props) {
   const [svgUrl, setSvgUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -39,30 +48,53 @@ export function PlantUmlView({ source, title, alt, diagramType = 'plantuml' }: P
 
   useEffect(() => {
     const controller = new AbortController()
+    // Set by the cleanup: a result that lands after the effect is gone (or
+    // after the source changed) must not reach the state — it would show the
+    // previous document's diagram under the new one.
+    let disposed = false
     setLoading(true)
     setError(null)
     // A new diagram must not inherit the previous one's sizing decision.
     setIntrinsicWidth(null)
-    // Debounce: wait until the analyst stops editing before hitting the server.
-    const timer = setTimeout(() => {
+
+    const fetchDiagram = (retry: number) => {
       renderKroki(diagramType, source, controller.signal)
-        .then(url => setSvgUrl(prev => {
-          if (prev) URL.revokeObjectURL(prev)
-          return url
-        }))
-        .catch(err => {
-          if (!controller.signal.aborted) {
-            setError(err instanceof Error ? err.message : String(err))
-            setSvgUrl(null)
+        .then(url => {
+          if (disposed || controller.signal.aborted) {
+            URL.revokeObjectURL(url) // stale result — don't leak the blob
+            return
           }
+          setSvgUrl(prev => {
+            if (prev) URL.revokeObjectURL(prev)
+            return url
+          })
+          setLoading(false)
         })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoading(false)
+        .catch(err => {
+          if (disposed || controller.signal.aborted) return
+          // The public server throttles bursts of diagram requests (429/5xx)
+          // and the network fails now and then — wait and try again rather
+          // than leaving the diagram blank. A refused source (400) will not
+          // fix itself; that one surfaces immediately.
+          if (retry > 0 && isTransientRenderError(err)) {
+            const delay = RENDER_RETRY_DELAYS_MS[RENDER_RETRY_DELAYS_MS.length - retry] ?? 5000
+            window.setTimeout(() => {
+              if (!disposed && !controller.signal.aborted) fetchDiagram(retry - 1)
+            }, delay)
+            return // keep showing "Rendering…" across the retries
+          }
+          setError(err instanceof Error ? err.message : String(err))
+          setSvgUrl(null)
+          setLoading(false)
         })
-    }, 600)
+    }
+
+    // Debounce: wait until the analyst stops editing before hitting the server.
+    const timer = window.setTimeout(() => fetchDiagram(RENDER_RETRY_DELAYS_MS.length), RENDER_DEBOUNCE_MS)
     return () => {
+      disposed = true
       controller.abort()
-      clearTimeout(timer)
+      window.clearTimeout(timer)
     }
   }, [source, attempt, diagramType])
 

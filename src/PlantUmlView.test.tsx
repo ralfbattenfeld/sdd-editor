@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { PlantUmlView } from './PlantUmlView'
 
 /**
@@ -83,5 +83,54 @@ describe('PlantUmlView', () => {
     // A different diagram must not inherit the old forced width.
     await rerender(<PlantUmlView source="@startuml C -> D @enduml" title="Diagram" alt="the diagram" />)
     expect(img.style.width).toBe('')
+  })
+
+  it('retries a throttled render automatically instead of staying blank', async () => {
+    vi.useFakeTimers()
+    try {
+      let calls = 0
+      vi.stubGlobal('fetch', vi.fn(() => {
+        calls += 1
+        if (calls <= 2) {
+          // The public Kroki server throttles bursts of diagram requests.
+          return Promise.resolve({ ok: false, status: 429, text: () => Promise.resolve('slow down') })
+        }
+        return Promise.resolve({ ok: true, blob: () => Promise.resolve(new Blob(['<svg/>'], { type: 'image/svg+xml' })) })
+      }))
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fake-diagram')
+      const { container } = render(<PlantUmlView source="@startuml A -> B @enduml" title="Diagram" alt="the diagram" />)
+      expect(container.querySelector('img')).toBeNull()
+      // debounce → attempt 1 → 429 → backoff → attempt 2 → 429 → backoff → attempt 3 succeeds
+      await act(() => vi.advanceTimersByTimeAsync(600))
+      expect(calls).toBe(1)
+      await act(() => vi.advanceTimersByTimeAsync(1000))
+      expect(calls).toBe(2)
+      await act(() => vi.advanceTimersByTimeAsync(2500))
+      expect(calls).toBe(3)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(container.querySelector('img')).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not retry a source the server refuses — the error surfaces', async () => {
+    vi.useFakeTimers()
+    try {
+      let calls = 0
+      vi.stubGlobal('fetch', vi.fn(() => {
+        calls += 1
+        return Promise.resolve({ ok: false, status: 400, text: () => Promise.resolve('bad source') })
+      }))
+      const { container } = render(<PlantUmlView source="@startuml ??? @enduml" title="Diagram" alt="the diagram" />)
+      await act(() => vi.advanceTimersByTimeAsync(600))
+      expect(calls).toBe(1)
+      // No retry scheduled — waiting longer must not trigger another attempt.
+      await act(() => vi.advanceTimersByTimeAsync(20000))
+      expect(calls).toBe(1)
+      expect(container.textContent).toContain('Could not render the diagram')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
