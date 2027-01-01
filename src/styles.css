@@ -369,8 +369,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
 .edge-sim-last path { stroke: #2e7d32 !important; stroke-width: 2.5px !important; }
 
 /* ---------- rendered diagram ---------- */
+/* The frame carries the border and scrolls when the diagram's intrinsic
+   width exceeds the available space — PlantUmlView then forces the image to
+   its intrinsic (readable) size instead of shrinking it to the width. */
+.rendered-diagram .diagram-scroll {
+  overflow: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff;
+}
 .rendered-diagram .diagram-svg {
-  width: 100%; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff;
+  display: block; width: 100%;
 }
 .render-error {
   border: 1px solid #fca5a5; background: #fef2f2; border-radius: 8px;

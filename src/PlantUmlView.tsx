@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { SyntheticEvent } from 'react'
 import { renderKroki } from './plantuml'
 import type { KrokiDiagramType } from './plantuml'
 
@@ -19,17 +20,29 @@ interface Props {
  * state-machine Diagram tab, the use case diagram and the chapter-2 data
  * model's DBML preview. See src/plantuml.ts for the self-hosting note (the
  * public kroki.io is the default endpoint).
+ *
+ * A diagram whose intrinsic width exceeds the available space is shown at
+ * that intrinsic size with the frame scrolling — shrinking it to the width
+ * would render its text unreadable. Diagrams that fit keep scaling to the
+ * width.
  */
 export function PlantUmlView({ source, title, alt, diagramType = 'plantuml' }: Props) {
   const [svgUrl, setSvgUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  /**
+   * Intrinsic pixel width to force on the image when the diagram is wider
+   * than its frame; null = scale to the width (the CSS default).
+   */
+  const [intrinsicWidth, setIntrinsicWidth] = useState<number | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setError(null)
+    // A new diagram must not inherit the previous one's sizing decision.
+    setIntrinsicWidth(null)
     // Debounce: wait until the analyst stops editing before hitting the server.
     const timer = setTimeout(() => {
       renderKroki(diagramType, source, controller.signal)
@@ -53,6 +66,19 @@ export function PlantUmlView({ source, title, alt, diagramType = 'plantuml' }: P
     }
   }, [source, attempt, diagramType])
 
+  /**
+   * The Kroki SVGs carry intrinsic dimensions. When they exceed the frame's
+   * width, show the image at that intrinsic size and let the frame scroll
+   * (handleImageLoad); the CSS keeps diagrams that fit scaled to the width.
+   */
+  const handleImageLoad = (event: SyntheticEvent<HTMLImageElement>) => {
+    const img = event.currentTarget
+    const frame = img.parentElement
+    if (img.naturalWidth > 0 && frame && img.naturalWidth > frame.clientWidth) {
+      setIntrinsicWidth(img.naturalWidth)
+    }
+  }
+
   return (
     <div className="rendered-diagram">
       <h3>{title}</h3>
@@ -70,7 +96,15 @@ export function PlantUmlView({ source, title, alt, diagramType = 'plantuml' }: P
         </div>
       )}
       {svgUrl && !error && (
-        <img className="diagram-svg" src={svgUrl} alt={alt} />
+        <div className="diagram-scroll">
+          <img
+            className="diagram-svg"
+            src={svgUrl}
+            alt={alt}
+            style={intrinsicWidth !== null ? { width: intrinsicWidth } : undefined}
+            onLoad={handleImageLoad}
+          />
+        </div>
       )}
     </div>
   )
