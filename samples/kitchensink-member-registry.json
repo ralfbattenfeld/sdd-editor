@@ -123,7 +123,9 @@
         "BR-03",
         "BR-04",
         "NFR-01"
-      ]
+      ],
+      "includes": [],
+      "extends": ""
     },
     {
       "id": "uc-02",
@@ -200,7 +202,9 @@
         "BR-04",
         "BR-07",
         "NFR-02"
-      ]
+      ],
+      "includes": [],
+      "extends": ""
     },
     {
       "id": "uc-03",
@@ -246,7 +250,9 @@
       "ruleRefs": [
         "BR-05",
         "NFR-02"
-      ]
+      ],
+      "includes": [],
+      "extends": ""
     },
     {
       "id": "uc-04",
@@ -293,7 +299,9 @@
       "ruleRefs": [
         "BR-06",
         "NFR-02"
-      ]
+      ],
+      "includes": [],
+      "extends": ""
     }
   ],
   "diagrams": [
@@ -395,7 +403,8 @@
           "kind": "return",
           "label": "FacesMessage \"Registered!\""
         }
-      ]
+      ],
+      "fragments": []
     },
     {
       "id": "seq-02",
@@ -490,7 +499,8 @@
           "kind": "return",
           "label": "200 OK"
         }
-      ]
+      ],
+      "fragments": []
     },
     {
       "id": "seq-03",
@@ -580,7 +590,8 @@
           "kind": "return",
           "label": "Renders the rows — or \"No registered members.\""
         }
-      ]
+      ],
+      "fragments": []
     },
     {
       "id": "seq-04",
@@ -651,7 +662,8 @@
           "kind": "return",
           "label": "200 member JSON — or 404 Not Found"
         }
-      ]
+      ],
+      "fragments": []
     }
   ],
   "rules": [

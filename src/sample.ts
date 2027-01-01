@@ -119,6 +119,8 @@ trigger each event.</p>
           { id: 'uc-01-x2', step: '1a', condition: '[stock not available]', behavior: 'The order cannot be created (BR-01).', backTo: '— (end)' },
         ],
         ruleRefs: ['BR-01'],
+        includes: [],
+        extends: '',
       },
       {
         id: 'uc-02',
@@ -137,6 +139,8 @@ trigger each event.</p>
           { id: 'uc-02-x1', step: '1a', condition: '[order already paid]', behavior: 'Cancellation is rejected (BR-02, T-07); the request goes to support.', backTo: '— (end)' },
         ],
         ruleRefs: ['BR-02'],
+        includes: [],
+        extends: '',
       },
       {
         id: 'uc-03',
@@ -154,6 +158,8 @@ trigger each event.</p>
         postcondition: 'The order is in state Delivered.',
         extensions: [],
         ruleRefs: [],
+        includes: [],
+        extends: '',
       },
     ],
     diagrams: [
@@ -175,6 +181,7 @@ trigger each event.</p>
           { id: 'seq-01-m5', from: 'seq-01-p2', to: 'seq-01-p4', kind: 'sync', label: 'Mark order Paid' },
           { id: 'seq-01-m6', from: 'seq-01-p2', to: 'seq-01-p1', kind: 'return', label: 'Order confirmation' },
         ],
+        fragments: [],
       },
       {
         id: 'seq-02',
@@ -191,6 +198,7 @@ trigger each event.</p>
           { id: 'seq-02-m3', from: 'seq-02-p2', to: 'seq-02-p3', kind: 'async', label: 'Forward to support (T-07)' },
           { id: 'seq-02-m4', from: 'seq-02-p3', to: 'seq-02-p1', kind: 'return', label: 'Resolution follows the support process' },
         ],
+        fragments: [],
       },
     ],
     rules: [

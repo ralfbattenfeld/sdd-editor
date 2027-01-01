@@ -125,6 +125,53 @@ describe('SequencesChapter', () => {
     expect(title?.value).toBe('Place order')
   })
 
+  it('adds fragments and assigns messages through the UI', () => {
+    const container = openChapter()
+    const card = container.querySelector('section.seq-card') as HTMLElement
+    const clickInCard = (text: string) => {
+      const button = Array.from(card.querySelectorAll('button')).find(b => b.textContent?.trim() === text)
+      expect(button, `button "${text}" in the first card`).toBeDefined()
+      fireEvent.click(button as HTMLButtonElement)
+    }
+
+    // the first card starts without fragments — the add buttons are available
+    expect(useSdd.getState().doc.diagrams[0].fragments).toHaveLength(0)
+    clickInCard('+ Add alt')
+    const fragments = useSdd.getState().doc.diagrams[0].fragments
+    expect(fragments).toHaveLength(1)
+    expect(fragments[0].kind).toBe('alt')
+    expect(fragments[0].conditions).toEqual(['', ''])
+
+    // the fragment card shows one input per branch condition …
+    const branchInputs = card.querySelectorAll<HTMLInputElement>('input[aria-label^="Fragment 1 branch"]')
+    expect(branchInputs).toHaveLength(2)
+    fireEvent.change(branchInputs[0], { target: { value: 'Payment ok' } })
+    fireEvent.change(branchInputs[1], { target: { value: 'Payment declined' } })
+
+    // … and the messages table grew a Fragment/Branch column
+    const fragmentSelect = card.querySelector<HTMLSelectElement>('select[aria-label="Message 1 fragment"]')
+    expect(fragmentSelect, 'fragment select per message').not.toBeNull()
+    fireEvent.change(fragmentSelect!, { target: { value: fragments[0].id } })
+    expect(useSdd.getState().doc.diagrams[0].messages[0].fragment).toBe(fragments[0].id)
+    expect(useSdd.getState().doc.diagrams[0].messages[0].branch).toBe(0)
+
+    // the branch select offers the conditions and reassigns the message
+    const branchSelect = card.querySelector<HTMLSelectElement>('select[aria-label="Message 1 branch"]')
+    expect(branchSelect).not.toBeNull()
+    expect(Array.from(branchSelect!.querySelectorAll('option')).map(o => o.textContent)).toEqual(['Payment ok', 'Payment declined'])
+    fireEvent.change(branchSelect!, { target: { value: '1' } })
+    expect(useSdd.getState().doc.diagrams[0].messages[0].branch).toBe(1)
+
+    // removing the fragment releases its messages — they fall back to ungrouped
+    const removeButton = Array.from(card.querySelectorAll('button')).find(b => b.title?.startsWith('Remove fragment'))
+    expect(removeButton).toBeDefined()
+    fireEvent.click(removeButton as HTMLButtonElement)
+    const diagram = useSdd.getState().doc.diagrams[0]
+    expect(diagram.fragments).toHaveLength(0)
+    expect(diagram.messages[0].fragment).toBeUndefined()
+    expect(diagram.messages[0].branch).toBeUndefined()
+  })
+
   it('imports a pasted PlantUML block through the dialog', () => {
     const container = openChapter()
     const before = useSdd.getState().doc.diagrams.length

@@ -8,7 +8,8 @@ import { StartHere } from './StartHere'
 /**
  * Chapter 3 — structured use cases, aligned with my-sdd/templates/use-case.md:
  * UC ID, actors, goal, preconditions, main-flow step table, postcondition,
- * extensions and the business rules exercised.
+ * extensions, the business rules exercised and the «include»/«extend»
+ * relations to other use cases.
  *
  * The "Triggered state transitions" section is *derived* from chapter 5 (the
  * transitions whose Use case column references this UC) — it can never drift
@@ -35,7 +36,7 @@ export function UseCasesChapter() {
         <span className="hint">
           {view === 'edit'
             ? '✎ The fields mirror the my-sdd use-case template; everything auto-saves'
-            : 'Rendered from the actors and use cases above — a PlantUML use case diagram'}
+            : 'Rendered from the actors, use cases and their «include»/«extend» relations — a PlantUML use case diagram'}
         </span>
       </div>
 
@@ -77,6 +78,7 @@ function UseCaseCard({ useCase, index, total }: { useCase: UseCase; index: numbe
   const moveUseCase = useSdd(s => s.moveUseCase)
   const transitions = useSdd(s => s.doc.machine.transitions)
   const rules = useSdd(s => s.doc.rules)
+  const useCases = useSdd(s => s.doc.useCases)
   const issues = useSdd(s => s.issues)
 
   const set = (patch: Partial<UseCase>) => updateUseCase(useCase.id, patch)
@@ -91,6 +93,10 @@ function UseCaseCard({ useCase, index, total }: { useCase: UseCase; index: numbe
   // Rule refs that name a rule that does not exist in chapter 6.
   const knownRuleRefs = new Set(rules.map(r => r.ref.trim()))
   const isDanglingRuleRef = (ref: string): boolean => ref.trim() !== '' && !knownRuleRefs.has(ref.trim())
+  // «include»/«extend» targets that name a use case that does not exist
+  // (self-references pass here — the cross-check flags them).
+  const isDanglingUcRef = (ref: string): boolean =>
+    ref.trim() !== '' && !useCases.some(uc => uc.ref.trim() === ref.trim())
 
   return (
     <section className="usecase-card">
@@ -223,6 +229,61 @@ function UseCaseCard({ useCase, index, total }: { useCase: UseCase; index: numbe
           </div>
         ))}
         <button className="add-row" onClick={() => set({ ruleRefs: [...useCase.ruleRefs, ''] })}>+ Add rule reference</button>
+      </div>
+
+      <div className="uc-field">
+        <div className="uc-field-title">Included use cases («include»)</div>
+        {useCase.includes.length === 0 && (
+          <p className="hint">
+            None — «include» folds the behaviour of another use case into this one
+            (e.g. «include» Login from Register); the diagram draws the arrow.
+          </p>
+        )}
+        {/* the UC refs this card may relate to — its own ref excluded (a use
+            case cannot include or extend itself) */}
+        <datalist id={`uc-rel-opts-${useCase.id}`}>
+          {useCases
+            .filter(other => other.id !== useCase.id && other.ref.trim())
+            .map(uc => (
+              <option key={uc.id} value={uc.ref}>{uc.title}</option>
+            ))}
+        </datalist>
+        {useCase.includes.map((ref, i) => (
+          <div className="uc-row" key={i}>
+            <input
+              className={`uc-ref-input${isDanglingUcRef(ref) ? ' has-issue' : ''}`}
+              list={`uc-rel-opts-${useCase.id}`}
+              value={ref}
+              onChange={e => set({ includes: useCase.includes.map((r, j) => (j === i ? e.target.value : r)) })}
+              placeholder="UC-NN"
+              aria-label={`Included use case ${i + 1} ref`}
+              title={isDanglingUcRef(ref) ? `No use case "${ref.trim()}" exists (chapter 3)` : undefined}
+            />
+            <button title="Remove include" onClick={() => set({ includes: useCase.includes.filter((_, j) => j !== i) })}>✕</button>
+          </div>
+        ))}
+        <button className="add-row" onClick={() => set({ includes: [...useCase.includes, ''] })}>+ Add include</button>
+      </div>
+
+      <div className="uc-field">
+        <div className="uc-field-title">Extends («extend»)</div>
+        {useCase.extends.trim() === '' && (
+          <p className="hint">
+            None — «extend» adds this use case's behaviour to another one at its
+            extension point (e.g. Pay with coupon «extend» Checkout).
+          </p>
+        )}
+        <div className="uc-row">
+          <input
+            className={`uc-ref-input${isDanglingUcRef(useCase.extends) ? ' has-issue' : ''}`}
+            list={`uc-rel-opts-${useCase.id}`}
+            value={useCase.extends}
+            onChange={e => set({ extends: e.target.value })}
+            placeholder="UC-NN"
+            aria-label="Extended use case ref"
+            title={isDanglingUcRef(useCase.extends) ? `No use case "${useCase.extends.trim()}" exists (chapter 3)` : undefined}
+          />
+        </div>
       </div>
 
       <div className="uc-field uc-linked">

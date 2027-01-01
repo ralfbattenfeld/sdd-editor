@@ -18,8 +18,9 @@ const MAX_PREVIEW_MESSAGES = 6
 /**
  * "Import PlantUML…" — paste PlantUML or choose a `.puml` file; every
  * `@startuml` block becomes a new diagram of chapter 4. The parse result is
- * previewed live (participants, messages, and an honest list of what could
- * not be represented — fragments, notes, …) before anything is imported.
+ * previewed live (participants, messages, fragments, and an honest list of
+ * what could not be represented — notes, unsupported frames, …) before
+ * anything is imported.
  */
 export function SequenceImportDialog({ onClose }: { onClose: () => void }) {
   const importSequences = useSdd(s => s.importSequences)
@@ -51,8 +52,8 @@ export function SequenceImportDialog({ onClose }: { onClose: () => void }) {
 
         <p className="hint">
           Paste PlantUML or choose a <code>.puml</code> file — every <code>@startuml</code> block becomes a new
-          diagram of chapter 4. Participants, messages and titles are parsed; fragments (<code>alt</code>/<code>loop</code>),
-          notes and activation bars are skipped with a note, because the editor stores a flat message list.
+          diagram of chapter 4. Participants, messages, titles and top-level <code>alt</code>/<code>opt</code>/<code>loop</code>{' '}
+          fragments are parsed; notes and activation bars are skipped with a note.
         </p>
 
         <div className="seq-import-input">
@@ -79,7 +80,7 @@ export function SequenceImportDialog({ onClose }: { onClose: () => void }) {
               <div className="seq-import-diagram" key={i}>
                 <div className="seq-import-diagram-title">
                   {diagram.title || `Diagram ${i + 1}`}
-                  <span className="hint"> — {diagram.participants.length} participant{diagram.participants.length === 1 ? '' : 's'}, {diagram.messages.length} message{diagram.messages.length === 1 ? '' : 's'}</span>
+                  <span className="hint"> — {diagram.participants.length} participant{diagram.participants.length === 1 ? '' : 's'}, {diagram.messages.length} message{diagram.messages.length === 1 ? '' : 's'}{diagram.fragments.length > 0 ? `, ${diagram.fragments.length} fragment${diagram.fragments.length === 1 ? '' : 's'}` : ''}</span>
                 </div>
                 <div className="seq-import-chips">
                   {diagram.participants.map((p, j) => (

@@ -12,14 +12,16 @@ import type { DocumentModel, Issue, IssueSeverity, UseCase } from './types'
  * sequence diagrams, the state machine and the functional rules stay
  * consistent with each other:
  *
- *  - use cases: unique refs, every `rules exercised` ref exists in chapter 6;
+ *  - use cases: unique refs, every `rules exercised` ref exists in chapter 6,
+ *    «include»/«extend» relations point at other, existing use cases;
  *  - functional rules: unique refs, every business rule (BR-) is exercised by
  *    at least one use case (other prefixes, e.g. NFR-, are review notes);
  *  - state machine: every transition's *Use case* column names a real UC
  *    (the link is focusable on the canvas);
  *  - sequence diagrams: every diagram's use-case link names a real UC, the
  *    diagram's lifelines feature the UC's primary actor, no dangling
- *    messages, no empty diagrams;
+ *    messages, no empty diagrams; fragments reference existing frames whose
+ *    messages are consecutive,
  *  - petri model: every transition's use-case reference names a real UC
  *    (the net-internal analysis lives in petrianalysis.ts);
  *  - coverage notes (info): use cases that trigger no transition and use
@@ -64,6 +66,22 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
           `${ref || 'This use case'} exercises rule "${clean}" — no such functional rule exists (chapter 6).`, [uc.id])
       }
     }
+    // UML relations («include»/«extend») must name other, existing use cases.
+    const relation = (target: string, kind: 'include' | 'extend'): void => {
+      const clean = target.trim()
+      if (!clean) return
+      if (clean === ref) {
+        push('error', `uc-self-${kind}`, 'usecases',
+          `${ref || 'This use case'} «${kind}»s itself — a use case cannot include or extend itself.`, [uc.id])
+        return
+      }
+      if (!ucRefs.has(clean)) {
+        push('error', `uc-unknown-${kind}`, 'usecases',
+          `${ref || 'This use case'} «${kind}»s "${clean}" — no such use case exists.`, [uc.id])
+      }
+    }
+    for (const included of uc.includes) relation(included, 'include')
+    relation(uc.extends, 'extend')
   }
   for (const [ref, group] of seenUcRefs) {
     if (ref && group.length > 1) {
@@ -155,6 +173,40 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
     if (diagram.messages.some(m => !participantIds.has(m.from) || !participantIds.has(m.to))) {
       push('error', 'diagram-dangling-message', 'sequences',
         `Sequence diagram ${name} has a message that references a participant it does not contain.`, [diagram.id])
+    }
+
+    // Fragments: messages may only reference frames the diagram has; the
+    // members of one frame must be consecutive (the flat message list *is*
+    // the diagram order — a foreign message in between breaks the frame);
+    // alt branches must exist.
+    const fragmentIds = new Set(diagram.fragments.map(f => f.id))
+    for (const m of diagram.messages) {
+      if (m.fragment && !fragmentIds.has(m.fragment)) {
+        push('error', 'diagram-unknown-fragment', 'sequences',
+          `Sequence diagram ${name} has a message that references a fragment the diagram does not contain.`, [diagram.id])
+      }
+    }
+    for (const fragment of diagram.fragments) {
+      const memberIndices = diagram.messages.flatMap((m, i) => (m.fragment === fragment.id ? [i] : []))
+      if (memberIndices.length === 0) {
+        push('info', 'diagram-empty-fragment', 'sequences',
+          `Sequence diagram ${name} has a ${fragment.kind} fragment with no messages grouped into it yet.`, [diagram.id])
+        continue
+      }
+      const hasGap = diagram.messages
+        .slice(memberIndices[0], memberIndices[memberIndices.length - 1] + 1)
+        .some(m => m.fragment !== fragment.id)
+      if (hasGap) {
+        push('error', 'diagram-fragment-gap', 'sequences',
+          `Sequence diagram ${name}: the messages of a ${fragment.kind} fragment are not consecutive — move the foreign message out of the frame's range or back into the frame.`, [diagram.id])
+      }
+      if (fragment.kind === 'alt') {
+        const bad = diagram.messages.find(m => m.fragment === fragment.id && ((m.branch ?? 0) < 0 || (m.branch ?? 0) >= fragment.conditions.length))
+        if (bad) {
+          push('warning', 'diagram-fragment-branch', 'sequences',
+            `Sequence diagram ${name}: a message of the ${fragment.kind} fragment sits outside its ${fragment.conditions.length} branch${fragment.conditions.length === 1 ? '' : 'es'} — reassign it or add a branch.`, [diagram.id])
+        }
+      }
     }
 
     // The lifelines should feature the linked use case's primary actor —

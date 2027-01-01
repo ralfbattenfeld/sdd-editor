@@ -60,6 +60,36 @@ describe('use cases (chapter 3)', () => {
     expect(unknown?.message).toContain('BR-99')
   })
 
+  it('flags «include»/«extend» relations that name no use case', () => {
+    const d = doc()
+    d.useCases[0].includes = ['UC-99']
+    d.useCases[1].extends = 'UC-88'
+    const issues = validateCrossReferences(d)
+    const unknownInclude = issues.find(i => i.code === 'uc-unknown-include')
+    expect(unknownInclude?.severity).toBe('error')
+    expect(unknownInclude?.message).toContain('UC-99')
+    const unknownExtend = issues.find(i => i.code === 'uc-unknown-extend')
+    expect(unknownExtend?.severity).toBe('error')
+    expect(unknownExtend?.message).toContain('UC-88')
+  })
+
+  it('flags a use case that includes or extends itself', () => {
+    const d = doc()
+    d.useCases[0].includes = ['UC-01']
+    d.useCases[0].extends = 'UC-01'
+    const issues = validateCrossReferences(d)
+    expect(issues.some(i => i.code === 'uc-self-include' && i.severity === 'error')).toBe(true)
+    expect(issues.some(i => i.code === 'uc-self-extend' && i.severity === 'error')).toBe(true)
+  })
+
+  it('accepts relations to existing use cases and ignores empty refs', () => {
+    const d = doc()
+    d.useCases[0].includes = ['UC-02', '']
+    d.useCases[1].extends = 'UC-01'
+    const relationCodes = new Set(['uc-unknown-include', 'uc-unknown-extend', 'uc-self-include', 'uc-self-extend'])
+    expect(validateCrossReferences(d).filter(i => relationCodes.has(i.code))).toEqual([])
+  })
+
   it('flags a use case without a title', () => {
     const d = doc()
     d.useCases[0].title = '   '
@@ -142,6 +172,54 @@ describe('sequence diagrams (chapter 4)', () => {
     const issues = validateCrossReferences(d)
     expect(issues.some(i => i.code === 'diagram-no-participants' && i.severity === 'warning')).toBe(true)
     expect(issues.some(i => i.code === 'diagram-dangling-message' && i.severity === 'error')).toBe(true)
+  })
+
+  it('accepts well-formed fragments', () => {
+    const d = doc()
+    const diagram = d.diagrams[0]
+    diagram.fragments = [{ id: 'frag-1', kind: 'alt', conditions: ['Payment ok', 'Payment declined'] }]
+    diagram.messages[2].fragment = 'frag-1'
+    diagram.messages[2].branch = 0
+    diagram.messages[3].fragment = 'frag-1'
+    diagram.messages[3].branch = 1
+    const issues = validateCrossReferences(d)
+    expect(issues.filter(i => i.chapter === 'sequences' && i.severity !== 'info')).toEqual([])
+  })
+
+  it('flags a message that references a fragment the diagram does not have', () => {
+    const d = doc()
+    d.diagrams[0].messages[0].fragment = 'frag-99'
+    const unknown = validateCrossReferences(d).find(i => i.code === 'diagram-unknown-fragment')
+    expect(unknown?.severity).toBe('error')
+    expect(unknown?.targetIds).toEqual([d.diagrams[0].id])
+  })
+
+  it('flags fragment messages that are not consecutive', () => {
+    const d = doc()
+    const diagram = d.diagrams[0]
+    diagram.fragments = [{ id: 'frag-1', kind: 'opt', conditions: ['mail enabled'] }]
+    diagram.messages[0].fragment = 'frag-1'
+    diagram.messages[2].fragment = 'frag-1' // the messages in between stay ungrouped
+    const gap = validateCrossReferences(d).find(i => i.code === 'diagram-fragment-gap')
+    expect(gap?.severity).toBe('error')
+    expect(gap?.message).toContain('opt')
+  })
+
+  it('flags an alt branch the fragment does not have', () => {
+    const d = doc()
+    const diagram = d.diagrams[0]
+    diagram.fragments = [{ id: 'frag-1', kind: 'alt', conditions: ['Payment ok'] }]
+    diagram.messages[0].fragment = 'frag-1'
+    diagram.messages[0].branch = 1 // only one branch exists
+    const stray = validateCrossReferences(d).find(i => i.code === 'diagram-fragment-branch')
+    expect(stray?.severity).toBe('warning')
+  })
+
+  it('notes a fragment with no messages', () => {
+    const d = doc()
+    d.diagrams[0].fragments = [{ id: 'frag-1', kind: 'loop', conditions: ['3 times'] }]
+    const empty = validateCrossReferences(d).find(i => i.code === 'diagram-empty-fragment')
+    expect(empty?.severity).toBe('info')
   })
 
   it('notes a diagram that lacks its linked use case’s primary actor', () => {

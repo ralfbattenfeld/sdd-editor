@@ -3,7 +3,7 @@ import { useSdd } from '../store'
 import { toSequencePlantUml } from '../exporters'
 import { PlantUmlView } from '../PlantUmlView'
 import { SEQ_PARTICIPANT_KINDS } from '../types'
-import type { SeqMessageKind, SeqParticipantKind, SequenceDiagram } from '../types'
+import type { SeqFragment, SeqFragmentKind, SeqMessageKind, SeqParticipantKind, SequenceDiagram } from '../types'
 import { SequenceImportDialog } from './SequenceImportDialog'
 import { StartHere } from './StartHere'
 
@@ -18,7 +18,8 @@ const MESSAGE_KIND_OPTIONS: { value: SeqMessageKind; label: string; arrow: strin
 
 /**
  * Chapter 4 — sequence diagrams, structured like the use cases: each diagram
- * has participants (typed lifelines) and messages (arrows), and the PlantUML
+ * has participants (typed lifelines), messages (arrows) and fragments
+ * (alt/opt/loop frames grouping consecutive messages), and the PlantUML
  * snippet is *derived* from them — the editor never touches the source text,
  * so the diagram cannot drift out of sync with its model. A "Rendered" view
  * shows the live Kroki rendering of every diagram.
@@ -104,6 +105,7 @@ export function SequencesChapter() {
               bullets={[
                 'One diagram per use case — "New from use case…" in the toolbar turns a main flow into lifelines and arrows you then refine.',
                 'Participants and messages are the source of truth — the PlantUML snippet and the Rendered view are generated from them, they cannot drift.',
+                'Group messages into alt/opt/loop frames with fragments — alternatives, optional steps and loops render as PlantUML frames.',
                 'Already have PlantUML? Import it with "Import PlantUML…".',
               ]}
               actions={<button className="primary" onClick={addDiagram}>+ Add sequence diagram</button>}
@@ -131,6 +133,9 @@ function DiagramCard({ diagram, index, total }: { diagram: SequenceDiagram; inde
   const updateMessage = useSdd(s => s.updateMessage)
   const removeMessage = useSdd(s => s.removeMessage)
   const moveMessage = useSdd(s => s.moveMessage)
+  const addFragment = useSdd(s => s.addFragment)
+  const updateFragment = useSdd(s => s.updateFragment)
+  const removeFragment = useSdd(s => s.removeFragment)
   const issues = useSdd(s => s.issues)
 
   // Cross-chapter verification results about *this* diagram (errors/warnings
@@ -148,6 +153,36 @@ function DiagramCard({ diagram, index, total }: { diagram: SequenceDiagram; inde
     // a self call always targets its own lifeline
     if (kind === 'self') updateMessage(diagram.id, message.id, { kind, to: message.from })
     else updateMessage(diagram.id, message.id, { kind })
+  }
+
+  // Fragments group consecutive messages into frames — the messages table
+  // offers them per message; a frame renders at the position of its first
+  // message (single level only — nesting is a model limitation).
+  const hasFragments = diagram.fragments.length > 0
+
+  const onFragmentKindChange = (fragment: SeqFragment, kind: SeqFragmentKind): void => {
+    if (kind === fragment.kind) return
+    // alt carries one condition per branch, opt/loop a single one — keep the
+    // first condition when switching and pad/trim the list to fit
+    let conditions = fragment.conditions
+    if (kind === 'alt') {
+      if (conditions.length < 2) conditions = [conditions[0] ?? '', '']
+    } else {
+      conditions = [conditions[0] ?? '']
+    }
+    updateFragment(diagram.id, fragment.id, { kind, conditions })
+  }
+
+  // Assigning a message to a frame resets its branch (the old one may not
+  // exist in the new frame); leaving a frame clears both optional fields.
+  const onMessageFragmentChange = (messageId: string, fragmentId: string): void => {
+    if (!fragmentId) {
+      updateMessage(diagram.id, messageId, { fragment: undefined, branch: undefined })
+      return
+    }
+    const fragment = diagram.fragments.find(f => f.id === fragmentId)
+    if (fragment?.kind === 'alt') updateMessage(diagram.id, messageId, { fragment: fragmentId, branch: 0 })
+    else updateMessage(diagram.id, messageId, { fragment: fragmentId, branch: undefined })
   }
 
   return (
@@ -224,6 +259,81 @@ function DiagramCard({ diagram, index, total }: { diagram: SequenceDiagram; inde
       </div>
 
       <div className="uc-field">
+        <div className="uc-field-title">Fragments (alt / opt / loop frames)</div>
+        {!hasFragments && (
+          <p className="hint">
+            None yet — a fragment groups consecutive messages into a frame: <code>alt</code> for
+            alternatives, <code>opt</code> for an optional step, <code>loop</code> for repetition.
+            Assign messages to a frame from the messages table below.
+          </p>
+        )}
+        {diagram.fragments.map((fragment, i) => (
+          <div className="seq-fragment" key={fragment.id}>
+            <div className="seq-fragment-head">
+              <span className="uc-row-index">{i + 1}</span>
+              <select
+                value={fragment.kind}
+                onChange={e => onFragmentKindChange(fragment, e.target.value as SeqFragmentKind)}
+                aria-label={`Fragment ${i + 1} kind`}
+              >
+                <option value="alt">alt</option>
+                <option value="opt">opt</option>
+                <option value="loop">loop</option>
+              </select>
+              {fragment.kind === 'alt' ? (
+                <div className="seq-fragment-branches">
+                  {fragment.conditions.map((condition, b) => (
+                    <input
+                      key={b}
+                      value={condition}
+                      onChange={e => updateFragment(diagram.id, fragment.id, {
+                        conditions: fragment.conditions.map((c, j) => (j === b ? e.target.value : c)),
+                      })}
+                      placeholder={b === 0 ? 'branch — e.g. payment ok' : 'else — e.g. payment declined'}
+                      aria-label={`Fragment ${i + 1} branch ${b + 1} condition`}
+                    />
+                  ))}
+                  <button
+                    className="add-row"
+                    title="Add another else branch"
+                    onClick={() => updateFragment(diagram.id, fragment.id, { conditions: [...fragment.conditions, ''] })}
+                  >
+                    + branch
+                  </button>
+                  {fragment.conditions.length > 1 && (
+                    <button
+                      title="Remove the last branch"
+                      onClick={() => updateFragment(diagram.id, fragment.id, { conditions: fragment.conditions.slice(0, -1) })}
+                    >
+                      − branch
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <input
+                  value={fragment.conditions[0] ?? ''}
+                  onChange={e => updateFragment(diagram.id, fragment.id, { conditions: [e.target.value] })}
+                  placeholder={fragment.kind === 'loop' ? 'condition — e.g. 3 times' : 'condition — e.g. payment exists'}
+                  aria-label={`Fragment ${i + 1} condition`}
+                />
+              )}
+              <button
+                title="Remove fragment (its messages stay, ungrouped)"
+                onClick={() => removeFragment(diagram.id, fragment.id)}
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        ))}
+        <div className="seq-fragment-add">
+          <button className="add-row" onClick={() => addFragment(diagram.id, 'alt')}>+ Add alt</button>
+          <button className="add-row" onClick={() => addFragment(diagram.id, 'opt')}>+ Add opt</button>
+          <button className="add-row" onClick={() => addFragment(diagram.id, 'loop')}>+ Add loop</button>
+        </div>
+      </div>
+
+      <div className="uc-field">
         <div className="uc-field-title">Messages (arrows, in diagram order)</div>
         {diagram.messages.length === 0 && (
           <p className="hint">
@@ -235,7 +345,7 @@ function DiagramCard({ diagram, index, total }: { diagram: SequenceDiagram; inde
         {diagram.messages.length > 0 && (
           <table className="uc-table seq-messages">
             <thead>
-              <tr><th>#</th><th>From</th><th>To</th><th>Type</th><th>Message</th><th /></tr>
+              <tr><th>#</th><th>From</th><th>To</th><th>Type</th><th>Message</th>{hasFragments && <th>Fragment</th>}{hasFragments && <th>Branch</th>}<th /></tr>
             </thead>
             <tbody>
               {diagram.messages.map((message, i) => (
@@ -288,6 +398,39 @@ function DiagramCard({ diagram, index, total }: { diagram: SequenceDiagram; inde
                       aria-label={`Message ${i + 1} label`}
                     />
                   </td>
+                  {hasFragments && (
+                    <td>
+                      <select
+                        value={message.fragment ?? ''}
+                        onChange={e => onMessageFragmentChange(message.id, e.target.value)}
+                        aria-label={`Message ${i + 1} fragment`}
+                        title="The frame this message belongs to — messages of one frame must stay consecutive"
+                      >
+                        <option value="">— none —</option>
+                        {diagram.fragments.map((f, j) => (
+                          <option key={f.id} value={f.id}>{f.kind} {j + 1}</option>
+                        ))}
+                      </select>
+                    </td>
+                  )}
+                  {hasFragments && (
+                    <td>
+                      {diagram.fragments.find(f => f.id === message.fragment)?.kind === 'alt' ? (
+                        <select
+                          value={String(message.branch ?? 0)}
+                          onChange={e => updateMessage(diagram.id, message.id, { branch: Number(e.target.value) })}
+                          aria-label={`Message ${i + 1} branch`}
+                          title="The alt branch this message belongs to"
+                        >
+                          {diagram.fragments.find(f => f.id === message.fragment)!.conditions.map((condition, b) => (
+                            <option key={b} value={b}>{condition.trim() || (b === 0 ? 'then' : `else ${b + 1}`)}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="hint">—</span>
+                      )}
+                    </td>
+                  )}
                   <td className="seq-msg-actions">
                     <button title="Move up" disabled={i === 0} onClick={() => moveMessage(diagram.id, message.id, -1)}>↑</button>
                     <button title="Move down" disabled={i === diagram.messages.length - 1} onClick={() => moveMessage(diagram.id, message.id, 1)}>↓</button>

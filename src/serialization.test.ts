@@ -238,6 +238,7 @@ describe('sequence diagrams (chapter 4)', () => {
         { id: 'm4', from: 'a', to: 'b', kind: 'lost', label: 'lost' },
         { id: 'm5', from: 'a', to: 'b', kind: 'self', label: 'self' },
       ],
+      fragments: [],
     }
     const puml = toSequencePlantUml(diagram)
     expect(puml).toContain('P1 -> P2 : sync')
@@ -327,6 +328,97 @@ describe('sequence diagrams (chapter 4)', () => {
     expect(migrated).not.toBeNull()
     expect(migrated!.diagrams).toEqual([])
     expect(isDocument(migrated)).toBe(true)
+  })
+})
+
+describe('use case relations and sequence fragments', () => {
+  /** The sample with relations on UC-01/UC-02 and fragments on the first diagram. */
+  function withRelationsAndFragments(): DocumentModel {
+    const d = sampleDocument()
+    d.useCases[0].includes = ['UC-02']
+    d.useCases[1].extends = 'UC-01'
+    const diagram = d.diagrams[0]
+    diagram.fragments = [
+      { id: 'seq-01-frag1', kind: 'alt', conditions: ['Payment ok', 'Payment declined'] },
+      { id: 'seq-01-frag2', kind: 'loop', conditions: ['retry'] },
+    ]
+    diagram.messages[2].fragment = 'seq-01-frag1'
+    diagram.messages[2].branch = 0
+    diagram.messages[3].fragment = 'seq-01-frag1'
+    diagram.messages[3].branch = 1
+    diagram.messages[4].fragment = 'seq-01-frag2'
+    return d
+  }
+
+  it('renders «include»/«extend» as dashed dependency arrows', () => {
+    const puml = toUseCasePlantUml(withRelationsAndFragments())
+    expect(puml).toContain('U1 ..> U2 : «include»')
+    expect(puml).toContain('U2 ..> U1 : «extend»')
+  })
+
+  it('skips unknown and self relation refs in the use case diagram', () => {
+    const d = sampleDocument()
+    d.useCases[0].includes = ['UC-99']
+    d.useCases[0].extends = 'UC-01'
+    const puml = toUseCasePlantUml(d)
+    expect(puml).not.toContain('«include»')
+    expect(puml).not.toContain('«extend»')
+  })
+
+  it('renders fragments as PlantUML frames around their messages', () => {
+    const puml = toSequencePlantUml(withRelationsAndFragments().diagrams[0])
+    expect(puml).toContain('alt [Payment ok]')
+    expect(puml).toContain('else [Payment declined]')
+    expect(puml).toContain('loop retry')
+    expect(puml.match(/^end$/gm)).toHaveLength(2)
+    // the alt's messages sit indented under their branch headers …
+    expect(puml).toContain('  P2 -> P3 : Request payment')
+    expect(puml).toContain('  P3 --> P2 : Payment confirmed')
+    // … while messages outside any fragment stay unindented
+    expect(puml).toContain('P1 -> P2 : Checkout cart')
+  })
+
+  it('round-trips relations and fragments through Markdown and AsciiDoc', () => {
+    const d = withRelationsAndFragments()
+    for (const imported of [fromMarkdown(toMarkdown(d)), fromAsciiDoc(toAsciiDoc(d))]) {
+      expect(imported).not.toBeNull()
+      expect(imported!.useCases[0].includes).toEqual(['UC-02'])
+      expect(imported!.useCases[1].extends).toBe('UC-01')
+      const diagram = imported!.diagrams[0]
+      expect(diagram.fragments).toEqual([
+        { id: 'seq-01-frag1', kind: 'alt', conditions: ['Payment ok', 'Payment declined'] },
+        { id: 'seq-01-frag2', kind: 'loop', conditions: ['retry'] },
+      ])
+      expect(diagram.messages[2]).toMatchObject({ fragment: 'seq-01-frag1', branch: 0 })
+      expect(diagram.messages[3]).toMatchObject({ fragment: 'seq-01-frag1', branch: 1 })
+      expect(diagram.messages[4]).toMatchObject({ fragment: 'seq-01-frag2' })
+      // the loop message carries no branch — and the ungrouped ones stay clean
+      expect(diagram.messages[4].branch).toBeUndefined()
+      expect(diagram.messages[0].fragment).toBeUndefined()
+      // the whole document survives except positions
+      expect(withoutPositions(comparable(imported!))).toEqual(withoutPositions(comparable(d)))
+    }
+  })
+
+  it('exports relation and fragment lines only when they are used', () => {
+    const md = toMarkdown(sampleDocument()) // no relations, no fragments
+    expect(md).not.toContain('**Includes:**')
+    expect(md).not.toContain('**Extends:**')
+    expect(md).not.toContain('| # | Kind | Condition |')
+    expect(md).not.toContain('| Fragment |')
+  })
+
+  it('fills the new fields for documents predating them', () => {
+    const old = structuredClone(sampleDocument()) as unknown as Record<string, unknown>
+    for (const uc of old.useCases as Record<string, unknown>[]) {
+      delete uc.includes
+      delete uc.extends
+    }
+    for (const diagram of old.diagrams as Record<string, unknown>[]) delete diagram.fragments
+    const migrated = migrateDocument(old)
+    expect(migrated).not.toBeNull()
+    expect(migrated!.useCases.every(uc => uc.includes.length === 0 && uc.extends === '')).toBe(true)
+    expect(migrated!.diagrams.every(diagram => diagram.fragments.length === 0)).toBe(true)
   })
 })
 

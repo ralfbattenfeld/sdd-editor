@@ -17,7 +17,7 @@ function bareUseCase(over: Partial<UseCase> = {}): UseCase {
   return {
     id: 'uc-x', ref: 'UC-09', title: 'X', primaryActor: '', secondaryActors: '',
     trigger: '', goal: '', preconditions: [], mainFlow: [], postcondition: '',
-    extensions: [], ruleRefs: [], ...over,
+    extensions: [], ruleRefs: [], includes: [], extends: '', ...over,
   }
 }
 

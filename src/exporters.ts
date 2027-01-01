@@ -1,5 +1,5 @@
 import { START_ID, transitionLabel } from './types'
-import type { DocumentModel, SeqMessageKind, SequenceDiagram, StateMachine } from './types'
+import type { DocumentModel, SeqMessage, SeqMessageKind, SequenceDiagram, StateMachine } from './types'
 
 /** PlantUML / Mermaid identifiers must be simple — sanitize the ids. */
 function alias(id: string): string {
@@ -146,6 +146,24 @@ export function toUseCasePlantUml(doc: DocumentModel): string {
     for (const idx of linked) lines.push(`A${idx + 1} --> U${i + 1}`)
   })
 
+  // UML relations: «include» and «extend» as dashed dependency arrows between
+  // the use cases. Unknown refs (and self-references) are skipped — the
+  // cross-chapter checks report them.
+  const indexByRef = new Map<string, number>()
+  useCases.forEach((uc, i) => {
+    const key = uc.ref.trim().toLowerCase()
+    if (key) indexByRef.set(key, i)
+  })
+  const relation = (from: number, ref: string, kind: 'include' | 'extend'): void => {
+    const to = indexByRef.get(ref.trim().toLowerCase())
+    if (to === undefined || to === from) return
+    lines.push(`U${from + 1} ..> U${to + 1} : «${kind}»`)
+  }
+  useCases.forEach((uc, i) => {
+    for (const ref of uc.includes) relation(i, ref, 'include')
+    relation(i, uc.extends, 'extend')
+  })
+
   lines.push('')
   lines.push('@enduml')
   return lines.join('\n')
@@ -165,8 +183,10 @@ const seqQuote = (s: string): string => s.replace(/"/g, "'").trim()
 /**
  * PlantUML **sequence** diagram generated from one chapter-3 diagram: the
  * participants become typed lifelines (`actor`/`participant`/`database`/…),
- * the messages become arrows in declaration order. Verified against Kroki —
- * every kind below renders (`->`, `-->`, `->>`, `->x`, self-call).
+ * the messages become arrows in declaration order, and fragments (alt/opt/
+ * loop) become PlantUML frames around their consecutive messages — a frame
+ * opens at its first message. Verified against Kroki — every kind below
+ * renders (`->`, `-->`, `->>`, `->x`, self-call, alt/else, opt, loop).
  *
  * Derived data, like the use case diagram: regenerated on export, never stored.
  */
@@ -183,13 +203,55 @@ export function toSequencePlantUml(diagram: SequenceDiagram): string {
   })
   if (diagram.participants.length > 0) lines.push('')
 
-  for (const m of diagram.messages) {
+  // One arrow line per message, or null when an endpoint is missing.
+  const arrow = (m: SeqMessage, indent: string): string | null => {
     const from = aliasOf.get(m.from)
     // a self call always targets its own source, whatever `to` holds
     const to = m.kind === 'self' ? from : aliasOf.get(m.to)
-    if (!from || !to) continue
+    if (!from || !to) return null
     const label = seqQuote(m.label)
-    lines.push(`${from} ${SEQ_ARROW[m.kind]} ${to}${label ? ` : ${label}` : ''}`)
+    return `${indent}${from} ${SEQ_ARROW[m.kind]} ${to}${label ? ` : ${label}` : ''}`
+  }
+
+  // The frame header per fragment kind: alt/opt bracket their conditions,
+  // loop takes the condition as its (free-text) label.
+  const bracketed = (condition: string): string => (condition.trim() ? ` [${condition.trim()}]` : '')
+
+  const emitted = new Set<string>()
+  for (const m of diagram.messages) {
+    const fragment = m.fragment ? diagram.fragments.find(f => f.id === m.fragment) : undefined
+    if (fragment) {
+      if (!emitted.has(fragment.id)) {
+        emitted.add(fragment.id)
+        const members = diagram.messages.filter(x => x.fragment === fragment.id)
+        if (fragment.kind === 'alt') {
+          // one frame header per branch — the first heads the alt, the rest
+          // follow their `else`; messages clamp into the last branch when a
+          // branch was removed under them (the check reports that).
+          const branchCount = Math.max(fragment.conditions.length, 1)
+          for (let b = 0; b < branchCount; b++) {
+            lines.push((b === 0 ? 'alt' : 'else') + bracketed(fragment.conditions[b] ?? ''))
+            members
+              .filter(x => Math.min(x.branch ?? 0, branchCount - 1) === b)
+              .forEach(x => {
+                const line = arrow(x, '  ')
+                if (line) lines.push(line)
+              })
+          }
+        } else {
+          const condition = (fragment.conditions[0] ?? '').trim()
+          lines.push(fragment.kind === 'loop' ? `loop${condition ? ` ${condition}` : ''}` : `opt${bracketed(condition)}`)
+          members.forEach(x => {
+            const line = arrow(x, '  ')
+            if (line) lines.push(line)
+          })
+        }
+        lines.push('end')
+      }
+      continue // already rendered inside its fragment
+    }
+    const line = arrow(m, '')
+    if (line) lines.push(line)
   }
 
   lines.push('@enduml')

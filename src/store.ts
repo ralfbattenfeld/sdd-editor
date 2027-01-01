@@ -3,8 +3,8 @@ import { START_ID } from './types'
 import type {
   ChapterId, DataModel, DataModelAttribute, DataModelCardinality, DataModelEntity,
   DataModelRelationship, DocumentModel, FunctionalRule, Issue, PetriModel, PetriPlace,
-  PetriTransition, SeqMessage, SeqParticipant, SequenceDiagram, SimLogEntry,
-  SmState, SmTransition, StateMachine, UseCase,
+  PetriTransition, SeqFragment, SeqFragmentKind, SeqMessage, SeqParticipant, SequenceDiagram,
+  SimLogEntry, SmState, SmTransition, StateMachine, UseCase,
 } from './types'
 import { emptyDataModel, isDocument, migrateDocument } from './migrate'
 import { sampleDocument } from './sample'
@@ -163,6 +163,11 @@ export interface SddStore {
   removeMessage(diagramId: string, messageId: string): void
   moveMessage(diagramId: string, messageId: string, delta: number): void
 
+  /** Chapter 4 fragments: alt/opt/loop frames grouping consecutive messages. */
+  addFragment(diagramId: string, kind: SeqFragmentKind): void
+  updateFragment(diagramId: string, fragmentId: string, patch: Partial<Omit<SeqFragment, 'id'>>): void
+  removeFragment(diagramId: string, fragmentId: string): void
+
   /** "Import PlantUML…" — append parsed diagrams (names), stamping fresh ids. */
   importSequences(diagrams: ParsedSequenceDiagram[]): void
 
@@ -313,6 +318,8 @@ export const useSdd = create<SddStore>()((set, get) => {
         postcondition: '',
         extensions: [],
         ruleRefs: [],
+        includes: [],
+        extends: '',
       }
       commit({ ...get().doc, useCases: [...cases, useCase] })
     },
@@ -337,6 +344,7 @@ export const useSdd = create<SddStore>()((set, get) => {
         useCase: '',
         participants: [],
         messages: [],
+        fragments: [],
       }
       commit({ ...get().doc, diagrams: [...diagrams, diagram] })
     },
@@ -418,9 +426,34 @@ export const useSdd = create<SddStore>()((set, get) => {
         messages: moveItem(d.messages, messageId, delta),
       })),
 
+    addFragment: (diagramId, kind) =>
+      withDiagram(diagramId, d => ({
+        ...d,
+        fragments: [...d.fragments, { id: uid('frag'), kind, conditions: kind === 'alt' ? ['', ''] : [''] }],
+      })),
+
+    updateFragment: (diagramId, fragmentId, patch) =>
+      withDiagram(diagramId, d => ({
+        ...d,
+        fragments: d.fragments.map(f => (f.id === fragmentId ? { ...f, ...patch } : f)),
+      })),
+
+    // Removing a frame releases its messages — they fall back to ungrouped.
+    removeFragment: (diagramId, fragmentId) =>
+      withDiagram(diagramId, d => ({
+        ...d,
+        fragments: d.fragments.filter(f => f.id !== fragmentId),
+        messages: d.messages.map(m => {
+          if (m.fragment !== fragmentId) return m
+          const { fragment: _fragment, branch: _branch, ...rest } = m
+          return rest
+        }),
+      })),
+
     // "Import PlantUML…" — the parser delivers names, the model stores ids:
     // stamp fresh ids and resolve every From/To against the diagram's own
     // participants (case-insensitive, like the Markdown/AsciiDoc importer).
+    // Parsed fragments reference each other by index — remap to fresh ids.
     importSequences: parsed => {
       const diagrams = get().doc.diagrams
       const added = parsed.map((d, i) => {
@@ -428,10 +461,16 @@ export const useSdd = create<SddStore>()((set, get) => {
         const participants: SeqParticipant[] = d.participants.map(p => ({ id: uid('part'), name: p.name, kind: p.kind }))
         const idByName = new Map<string, string>()
         for (const p of participants) idByName.set(p.name.trim().toLowerCase(), p.id)
+        const fragmentIds = d.fragments.map(() => uid('frag'))
         const messages: SeqMessage[] = d.messages.map(m => {
           const from = idByName.get(m.from.trim().toLowerCase()) ?? participants[0]?.id ?? ''
           const to = m.kind === 'self' ? from : (idByName.get(m.to.trim().toLowerCase()) ?? from)
-          return { id: uid('msg'), from, to, kind: m.kind, label: m.label }
+          const message: SeqMessage = { id: uid('msg'), from, to, kind: m.kind, label: m.label }
+          if (m.fragment !== undefined && fragmentIds[m.fragment] !== undefined) {
+            message.fragment = fragmentIds[m.fragment]
+            if (m.branch !== undefined) message.branch = m.branch
+          }
+          return message
         })
         return {
           id,
@@ -439,6 +478,7 @@ export const useSdd = create<SddStore>()((set, get) => {
           useCase: '',
           participants,
           messages,
+          fragments: d.fragments.map((f, j) => ({ id: fragmentIds[j], kind: f.kind, conditions: [...f.conditions] })),
         }
       })
       commit({ ...get().doc, diagrams: [...diagrams, ...added] })

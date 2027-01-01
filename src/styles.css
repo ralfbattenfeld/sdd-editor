@@ -462,6 +462,15 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
 .seq-participant-row input { flex: 1; min-width: 0; }
 .seq-participant-row select { flex: 0 0 140px; }
 .seq-participant-row button { flex-shrink: 0; }
+.seq-fragment { border: 1px solid #e2e8f0; border-left: 3px solid #818cf8; border-radius: 6px; padding: 8px; margin-bottom: 6px; background: #f8fafc; }
+.seq-fragment-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.seq-fragment-head select { flex: 0 0 90px; }
+.seq-fragment-head input { flex: 1; min-width: 120px; }
+.seq-fragment-head button { flex-shrink: 0; }
+.seq-fragment-branches { display: flex; align-items: center; gap: 6px; flex: 1; flex-wrap: wrap; min-width: 0; }
+.seq-fragment-branches input { flex: 1; min-width: 120px; }
+.seq-fragment-add { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.seq-fragment-add .add-row { align-self: center; }
 .seq-messages td select { width: 100%; }
 .seq-messages .seq-msg-actions { white-space: nowrap; }
 .seq-messages .seq-msg-actions button { padding: 3px 7px; font-size: 12px; margin-right: 3px; }

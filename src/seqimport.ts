@@ -1,5 +1,5 @@
 import { SEQ_PARTICIPANT_KINDS } from './types'
-import type { SeqMessageKind, SeqParticipantKind } from './types'
+import type { SeqFragmentKind, SeqMessageKind, SeqParticipantKind } from './types'
 
 /**
  * Standalone PlantUML *sequence* diagram parser — the reader side of the
@@ -20,18 +20,25 @@ import type { SeqMessageKind, SeqParticipantKind } from './types'
  *    `-[#red]>` / `-[#red]->` (the colour is dropped — the model has none).
  *    A `-[hidden]->` link only anchors the lifelines and yields no message;
  *  - `title` (or the name after `@startuml`) becomes the diagram title;
- *    comments (`'`), `skinparam`, `autonumber` and friends are skipped.
+ *    comments (`'`), `skinparam`, `autonumber` and friends are skipped;
+ *  - `alt`/`else`/`opt`/`loop` fragments: top-level frames are parsed into
+ *    the diagram's fragment list (their conditions stripped of the `[…]`
+ *    syntax brackets); the model carries single-level fragments only, so a
+ *    nested `alt`/`opt`/`loop` or any `par`/`group`/`break`/`critical` frame
+ *    is reported and its messages stay with the surrounding (or no) fragment.
  *
- * What the flat model cannot carry — `alt`/`opt`/`loop` fragments, notes,
- * activation bars — is skipped and counted in `warnings`, so the dialog can
- * tell the user exactly what was left out.
+ * What the model cannot carry at all — notes, activation bars — is skipped
+ * and counted in `warnings`, so the dialog can tell the user exactly what was
+ * left out.
  */
 
 /** One parsed diagram — participants and messages reference each other by *name*. */
 export interface ParsedSequenceDiagram {
   title: string
   participants: { name: string; kind: SeqParticipantKind }[]
-  messages: { from: string; to: string; kind: SeqMessageKind; label: string }[]
+  /** `fragment`/`branch` reference the diagram's `fragments` by *index*. */
+  messages: { from: string; to: string; kind: SeqMessageKind; label: string; fragment?: number; branch?: number }[]
+  fragments: { kind: SeqFragmentKind; conditions: string[] }[]
 }
 
 export interface SequenceParseResult {
@@ -51,8 +58,8 @@ const DECL_RE = new RegExp(`^(${SEQ_PARTICIPANT_KINDS.join('|')})\\s+(.+)$`, 'i'
  */
 const ARROW_RE = /^(.+?)\s*(-->>|->>|->x|--x|->o|--o|<->|<--|<-|-->|->|==>|=>|--\\|-\\|\+->|[<>])\s*(.*)$/
 
-/** Structural lines the flat message list cannot represent. */
-const FRAGMENT_RE = /^(alt|else|opt|loop|par|and|group|break|critical|end)\b/i
+/** Fragment keywords — alt/opt/loop are modelled; par/group/break/critical are reported. */
+const FRAGMENT_RE = /^(alt|else|opt|loop|par|and|group|break|critical|end)\b(?:\s+(.*))?$/i
 /** Pure layout/directive lines — skipped, but counted for the warnings. */
 const DIRECTIVE_RE = /^(skinparam|autonumber|header|footer|caption|hide|show|box|activate|deactivate|destroy|newpage|page|scale|reference)\b/i
 /** Dividers and spacers (`== Title ==`, `|||`, `...`). */
@@ -66,6 +73,11 @@ interface BlockState {
   title: string | null
   participants: ParsedSequenceDiagram['participants']
   messages: ParsedSequenceDiagram['messages']
+  fragments: ParsedSequenceDiagram['fragments']
+  /** Stack of open fragments: the innermost modelled frame (its index in
+   *  `fragments` plus the current `alt` branch), or `null` for an unsupported
+   *  one (par/…, nested frames) whose `end` still has to pop the right level. */
+  fragStack: ({ fragIndex: number; branch: number } | null)[]
   /** Alias or display name → participant index (exact match)… */
   aliasIndex: Map<string, number>
   /** …and the case-insensitive fallback for it. */
@@ -73,7 +85,17 @@ interface BlockState {
 }
 
 function newBlock(blockTitle: string): BlockState {
-  return { blockTitle, title: null, participants: [], messages: [], aliasIndex: new Map(), lowerIndex: new Map() }
+  return {
+    blockTitle, title: null, participants: [], messages: [], fragments: [], fragStack: [],
+    aliasIndex: new Map(), lowerIndex: new Map(),
+  }
+}
+
+/** `alt [payment declined]` → `payment declined` — the brackets are syntax, not content. */
+function stripBrackets(text: string): string {
+  const trimmed = text.trim()
+  const match = trimmed.match(/^\[(.*)\]$/)
+  return (match ? match[1] : trimmed).trim()
 }
 
 /** Declare a participant under its alias and/or display name (re-declaration updates in place). */
@@ -139,7 +161,7 @@ function splitTargetAndLabel(rest: string): { target: string; label: string } {
 export function parseSequencePlantUml(text: string): SequenceParseResult {
   const diagrams: ParsedSequenceDiagram[] = []
   const warnings: string[] = []
-  let fragmentLines = 0
+  let unsupportedFragments = 0
   let noteLines = 0
   let directiveLines = 0
   const unrecognized: { no: number; text: string }[] = []
@@ -156,6 +178,7 @@ export function parseSequencePlantUml(text: string): SequenceParseResult {
         title: current.title ?? current.blockTitle,
         participants: current.participants,
         messages: current.messages,
+        fragments: current.fragments,
       })
     }
     current = null
@@ -200,7 +223,37 @@ export function parseSequencePlantUml(text: string): SequenceParseResult {
       }
       continue
     }
-    if (FRAGMENT_RE.test(line)) { fragmentLines++; continue }
+    const fragMatch = line.match(FRAGMENT_RE)
+    if (fragMatch) {
+      const keyword = fragMatch[1].toLowerCase()
+      const rest = (fragMatch[2] ?? '').trim()
+      const top = current.fragStack[current.fragStack.length - 1] ?? null
+      if (keyword === 'end') {
+        if (top === null) unsupportedFragments++ // stray `end` — nothing to close
+        else current.fragStack.pop()
+      } else if (keyword === 'and') {
+        // a `par` divider — only meaningful inside an (unsupported) par frame
+        if (top !== null) unsupportedFragments++
+      } else if (keyword === 'else') {
+        // a new branch of the innermost frame — alt only: the text after
+        // `else` becomes the branch's condition
+        const fragment = top !== null ? current.fragments[top.fragIndex] : undefined
+        if (top !== null && fragment?.kind === 'alt') {
+          fragment.conditions.push(stripBrackets(rest))
+          top.branch += 1
+        } else {
+          unsupportedFragments++
+        }
+      } else {
+        // alt/opt/loop open a frame — modelled only when nothing is open yet
+        const kind = keyword as SeqFragmentKind
+        const modelled = current.fragStack.length === 0
+        if (modelled) current.fragments.push({ kind, conditions: [stripBrackets(rest)] })
+        else unsupportedFragments++
+        current.fragStack.push(modelled ? { fragIndex: current.fragments.length - 1, branch: 0 } : null)
+      }
+      continue
+    }
     if (DIRECTIVE_RE.test(line) || line.startsWith('!')) { directiveLines++; continue }
     if (DIVIDER_RE.test(line)) { directiveLines++; continue }
 
@@ -253,12 +306,22 @@ export function parseSequencePlantUml(text: string): SequenceParseResult {
                 : 'sync'
         if (from === to) kind = 'self'
         if (!hidden) {
-          current.messages.push({
+          const message: ParsedSequenceDiagram['messages'][number] = {
             from: current.participants[from].name,
             to: current.participants[to].name,
             kind,
             label,
-          })
+          }
+          // Tag with the innermost modelled fragment that is open — a message
+          // inside a nested unsupported frame belongs to the surrounding one.
+          for (let k = current.fragStack.length - 1; k >= 0; k--) {
+            const entry = current.fragStack[k]
+            if (entry === null) continue
+            message.fragment = entry.fragIndex
+            if (current.fragments[entry.fragIndex].kind === 'alt') message.branch = entry.branch
+            break
+          }
+          current.messages.push(message)
         }
       }
       continue
@@ -269,8 +332,8 @@ export function parseSequencePlantUml(text: string): SequenceParseResult {
   finishBlock()
 
   const plural = (n: number) => (n === 1 ? '' : 's')
-  if (fragmentLines > 0) {
-    warnings.push(`${fragmentLines} structural line${plural(fragmentLines)} (alt/loop/opt fragments, boxes) skipped — the editor stores a flat message list`)
+  if (unsupportedFragments > 0) {
+    warnings.push(`${unsupportedFragments} unsupported fragment line${plural(unsupportedFragments)} (nested alt/opt/loop, par/group/break/critical) skipped — the editor stores single-level fragments only`)
   }
   if (noteLines > 0) {
     warnings.push(`${noteLines} note line${plural(noteLines)} skipped — notes have no representation in the editor yet`)

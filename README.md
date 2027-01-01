@@ -87,21 +87,31 @@ errors/warnings means consistent, info notes are coverage hints — and its
   `my-sdd/templates/use-case.md`: UC ID, primary/secondary actors, trigger,
   goal, preconditions, a main-flow step table (Step | Actor | Action | System
   response), postcondition, extensions table (Step | Condition | Behavior |
-  Back to step) and the business rules exercised. Each use case also shows its
+  Back to step) and the business rules exercised. The **UML relations**
+  «include» (a list of UC refs whose behaviour is folded into this use case)
+  and «extend» (one UC ref this use case extends) are edited per card with a
+  datalist of the other UC refs — unknown refs light up, and the Diagram view
+  draws them as dashed arrows. Each use case also shows its
   **triggered state transitions**, derived live from chapter 5 (the transitions
   whose *Use case* column references the UC) — it can never drift out of sync.
-  A **Diagram** view renders the **use case diagram** (actors → use cases, via
-  PlantUML/Kroki) from the same model — toggle it at the top of the chapter.
+  A **Diagram** view renders the **use case diagram** (actors → use cases →
+  relations, via PlantUML/Kroki) from the same model — toggle it at the top of
+  the chapter.
 - **Chapter 4 · Sequence Diagrams** — *structured and interactive*, one card per
   diagram: **participants** (typed lifelines — `actor`, `participant`,
   `database`, `boundary`, `collections`, `entity`, `control`, `queue`; add,
-  rename, reorder, remove) and **messages** (From/To selects, five arrow kinds —
+  rename, reorder, remove), **messages** (From/To selects, five arrow kinds —
   sync `->`, return `-->`, async `->>`, lost `->x`, self call — plus the label,
-  reorderable). The **PlantUML snippet is generated** from the tables (shown
-  per card, copyable), so diagram and model can never drift apart; a **Rendered**
-  view shows every diagram live via Kroki. Removing a participant cleans up its
-  messages. Export files carry the tables (authoritative) *and* the PlantUML
-  block; hand-written PlantUML-only blocks import via a fallback parser.
+  reorderable) and **fragments** — `alt` (one condition per branch), `opt` and
+  `loop` frames grouping consecutive messages, assigned per message through
+  Fragment/Branch selects (single level only; non-consecutive members, unknown
+  refs and stray branches are flagged). The **PlantUML snippet is generated**
+  from the tables (shown per card, copyable — fragments render as PlantUML
+  frames), so diagram and model can never drift apart; a **Rendered** view
+  shows every diagram live via Kroki. Removing a participant cleans up its
+  messages; removing a fragment releases its messages. Export files carry the
+  tables (authoritative) *and* the PlantUML block; hand-written PlantUML-only
+  blocks import via a fallback parser.
   **New from use case…** (chapter view bar) scaffolds a diagram from a use
   case's main flow — one lifeline per actor plus a `System` placeholder, a sync
   arrow per actor step and a return arrow per system response
@@ -109,14 +119,16 @@ errors/warnings means consistent, info notes are coverage hints — and its
   building from scratch.
   **⭳ Import PlantUML…** (chapter view bar) turns existing PlantUML into
   editable diagrams: paste source or choose a `.puml` file, preview every
-  parsed block live (participants, messages, and an honest list of what was
-  skipped), then import. The parser (`src/seqimport.ts`) accepts all eight
-  participant kinds with `"Quoted Name" as Alias` / bare declarations, implicit
-  participants, every arrow flavour verified against a real renderer (`->`,
-  `-->`, `->>`, `->x`, `--x`, `=>`, `==>`, coloured `-[#red]>`, reversed
-  `<-`/`<--`, hidden links, …) and `title` lines; `alt`/`loop` fragments,
-  notes and activation bars are skipped **with a warning**, because the model
-  is a flat message list.
+  parsed block live (participants, messages, fragments, and an honest list of
+  what was skipped), then import. The parser (`src/seqimport.ts`) accepts all
+  eight participant kinds with `"Quoted Name" as Alias` / bare declarations,
+  implicit participants, every arrow flavour verified against a real renderer
+  (`->`, `-->`, `->>`, `->x`, `--x`, `=>`, `==>`, coloured `-[#red]>`, reversed
+  `<-`/`<--`, hidden links, …) and `title` lines; top-level `alt`/`opt`/`loop`
+  fragments are parsed into the model (nested frames and
+  `par`/`group`/`break`/`critical` are reported and their messages stay with
+  the surrounding fragment); notes and activation bars are skipped **with a
+  warning**.
 - **Chapter 5** is the state machine workspace.
 - **Chapter 6 · Functional Rules** — full-width rule cards (Rule ID,
   Description, Source — both text areas span the whole page), BR-/NFR- refs,
@@ -138,7 +150,8 @@ errors/warnings means consistent, info notes are coverage hints — and its
   v1 (use cases and rules as free HTML) is parsed into the structured model,
   v2 (no sequence-diagram chapter) gets an empty chapter 4, documents predating
   chapter 2 get an empty data model, documents predating chapter 7 get a Petri
-  model derived from the state machine. Nothing is lost.
+  model derived from the state machine, documents predating the use-case
+  relations / sequence fragments get empty ones. Nothing is lost.
 - **Two built-in sample documents**, picked from the **Sample…** selector in the
   top bar (each replaces the current document after a confirmation):
   - **Order lifecycle** (seeded on first start) — the `my-sdd` worked example:
@@ -456,15 +469,15 @@ src/
 ├── layout.ts         # auto-layout: states left-to-right by depth
 ├── richtext.ts       # HTML ↔ Markdown / AsciiDoc converters (chapter 1)
 ├── serialization.ts  # whole document ↔ Markdown / AsciiDoc + importers (incl. sequence diagrams)
-├── seqimport.ts      # standalone PlantUML sequence parser ("Import PlantUML…" dialog + file fallback)
+├── seqimport.ts      # standalone PlantUML sequence parser — participants, arrows, alt/opt/loop fragments ("Import PlantUML…" dialog + file fallback)
 ├── exporters.ts      # PlantUML / Mermaid generation (use case, sequence, state machine) + download
 ├── plantuml.ts       # render PlantUML / DBML source to SVG via a Kroki server
 ├── PlantUmlView.tsx  # shared live-rendering view (debounced Kroki, error + retry)
 ├── App.tsx           # shell: topbar, chapter sidebar, chapter routing
 ├── document/
 │   ├── ChapterEditor.tsx       # TipTap rich text (chapter 1)
-│   ├── UseCasesChapter.tsx     # structured use cases + diagram view (chapter 3)
-│   ├── SequencesChapter.tsx    # structured sequence diagrams + rendered view (chapter 4)
+│   ├── UseCasesChapter.tsx     # structured use cases, «include»/«extend» relations + diagram view (chapter 3)
+│   ├── SequencesChapter.tsx    # structured sequence diagrams, alt/opt/loop fragments + rendered view (chapter 4)
 │   ├── SequenceImportDialog.tsx # paste/file PlantUML → live preview → import (chapter 4)
 │   ├── StartHere.tsx        # the "start here" card empty chapters show (guided workflow)
 │   └── RulesChapter.tsx        # structured functional rules (chapter 6)

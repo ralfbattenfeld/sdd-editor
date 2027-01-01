@@ -298,7 +298,9 @@
       ],
       "ruleRefs": [
         "BR-01"
-      ]
+      ],
+      "includes": [],
+      "extends": ""
     },
     {
       "id": "uc-02",
@@ -331,7 +333,9 @@
       ],
       "ruleRefs": [
         "BR-02"
-      ]
+      ],
+      "includes": [],
+      "extends": ""
     },
     {
       "id": "uc-03",
@@ -360,7 +364,9 @@
       ],
       "postcondition": "The order is in state Delivered.",
       "extensions": [],
-      "ruleRefs": []
+      "ruleRefs": [],
+      "includes": [],
+      "extends": ""
     }
   ],
   "diagrams": [
@@ -433,7 +439,8 @@
           "kind": "return",
           "label": "Order confirmation"
         }
-      ]
+      ],
+      "fragments": []
     },
     {
       "id": "seq-02",
@@ -485,7 +492,8 @@
           "kind": "return",
           "label": "Resolution follows the support process"
         }
-      ]
+      ],
+      "fragments": []
     }
   ],
   "rules": [

@@ -81,5 +81,6 @@ export function scaffoldDiagramFromUseCase(
     useCase: uc.ref,
     participants,
     messages,
+    fragments: [],
   }
 }

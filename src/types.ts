@@ -87,6 +87,16 @@ export interface UseCase {
   extensions: FlowExtension[]
   /** BR references exercised by this use case (chapter 6). */
   ruleRefs: string[]
+  /**
+   * UC refs this use case INCLUDEs (UML «include»): the behaviour of the
+   * referenced use cases is folded into this one.
+   */
+  includes: string[]
+  /**
+   * UC ref this use case EXTENDs (UML «extend»): this use case adds behaviour
+   * to the referenced one at its extension point. Empty when it extends none.
+   */
+  extends: string
 }
 
 /** A functional rule of chapter 6 — aligned with the my-sdd Business Rules table. */
@@ -125,6 +135,21 @@ export interface SeqParticipant {
   kind: SeqParticipantKind
 }
 
+/** A fragment of chapter 4 — a labelled group of consecutive messages. */
+export type SeqFragmentKind = 'alt' | 'opt' | 'loop'
+
+/**
+ * A fragment of a sequence diagram: a labelled group of consecutive messages
+ * (PlantUML's `alt`/`opt`/`loop` frames). An `alt` carries one condition per
+ * branch — the first heads the frame, the rest follow their `else`; `opt` and
+ * `loop` carry a single guard / iteration condition.
+ */
+export interface SeqFragment {
+  id: string
+  kind: SeqFragmentKind
+  conditions: string[]
+}
+
 /** One arrow between two participants. */
 export interface SeqMessage {
   id: string
@@ -134,9 +159,21 @@ export interface SeqMessage {
   to: string
   kind: SeqMessageKind
   label: string
+  /**
+   * The fragment this message belongs to (a `SeqFragment` id); empty or
+   * absent = outside every fragment. Messages of one fragment must be
+   * consecutive in `messages` — the flat list *is* the diagram order.
+   */
+  fragment?: string
+  /**
+   * For multi-branch fragments (`alt`): the zero-based branch index (0 = the
+   * branch that heads the frame, higher ones follow `else`). Absent for
+   * `opt`/`loop` and ungrouped messages.
+   */
+  branch?: number
 }
 
-/** A sequence diagram of chapter 4 — participants (lifelines) + messages (arrows). */
+/** A sequence diagram of chapter 4 — participants (lifelines) + messages (arrows) + fragments (frames). */
 export interface SequenceDiagram {
   id: string
   title: string
@@ -148,6 +185,12 @@ export interface SequenceDiagram {
   useCase: string
   participants: SeqParticipant[]
   messages: SeqMessage[]
+  /**
+   * The alt/opt/loop frames grouping consecutive messages — messages reference
+   * them through `SeqMessage.fragment`. The message list alone carries the
+   * order; a fragment renders at the position of its first message.
+   */
+  fragments: SeqFragment[]
 }
 
 /**

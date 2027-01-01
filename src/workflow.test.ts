@@ -116,7 +116,7 @@ describe('nextStep', () => {
       ...sample,
       diagrams: [
         ...sample.diagrams,
-        { id: 'seq-x', title: 'Ship order', useCase: 'UC-03', participants: [], messages: [] },
+        { id: 'seq-x', title: 'Ship order', useCase: 'UC-03', participants: [], messages: [], fragments: [] },
       ],
     }
     expect(nextStep(doc, [])).toBeNull()

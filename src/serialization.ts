@@ -1,8 +1,8 @@
 import { START_ID, SEQ_PARTICIPANT_KINDS } from './types'
 import type {
   DataModelEntity, DocumentModel, FunctionalRule, PetriModel, PetriPlace, PetriTransition,
-  SeqMessage, SeqMessageKind, SeqParticipant, SeqParticipantKind, SequenceDiagram,
-  SmState, SmTransition, StateMachine, UseCase,
+  SeqFragment, SeqFragmentKind, SeqMessage, SeqMessageKind, SeqParticipant, SeqParticipantKind,
+  SequenceDiagram, SmState, SmTransition, StateMachine, UseCase,
 } from './types'
 import { toPlantUml, toSequencePlantUml, toUseCasePlantUml } from './exporters'
 import { parseSequencePlantUml } from './seqimport'
@@ -245,6 +245,8 @@ function buildUseCase(
   postcondition: string,
   extensions: string[][],
   ruleRefs: string[],
+  includes: string[],
+  extendsRef: string,
 ): UseCase {
   const ref = fields.get('UC ID') || (heading.match(/^(UC-\d+)/)?.[1] ?? '')
   const title = heading.replace(/^(UC-\d+)\s*[·\-–:]\s*/, '').trim() || fields.get('Title') || ''
@@ -279,6 +281,8 @@ function buildUseCase(
       backTo: row[3] ?? '',
     })),
     ruleRefs,
+    includes,
+    extends: extendsRef,
   }
 }
 
@@ -405,31 +409,43 @@ function normalizeMessageKind(raw: string | undefined): SeqMessageKind {
   return 'sync'
 }
 
+const FRAGMENT_KIND_SET = new Set<string>(['alt', 'opt', 'loop'])
+
+/** Tolerant fragment-kind parser — unknown kinds fall back to `alt` (the most expressive). */
+function normalizeFragmentKind(raw: string | undefined): SeqFragmentKind {
+  const kind = (raw ?? '').trim().toLowerCase()
+  return (FRAGMENT_KIND_SET.has(kind) ? kind : 'alt') as SeqFragmentKind
+}
+
 /**
  * Fallback parse of a hand-written sequence PlantUML block (used only when a
  * diagram carries no participants/messages tables). Delegates to the shared
  * parser of seqimport.ts — the very one the "Import PlantUML…" dialog of
  * chapter 4 uses — so hand-written files profit from everything it accepts:
  * all eight participant kinds, implicit participants, every arrow flavour,
- * quoted names and `as` aliases.
+ * quoted names, `as` aliases and top-level alt/opt/loop fragments.
  */
 function parseSequencePuml(puml: string): {
   participants: { name: string; kind: SeqParticipantKind }[]
-  messages: { from: string; to: string; kind: SeqMessageKind; label: string }[]
+  messages: { from: string; to: string; kind: SeqMessageKind; label: string; fragment?: number; branch?: number }[]
+  fragments: { kind: SeqFragmentKind; conditions: string[] }[]
 } {
   const parsed = parseSequencePlantUml(puml).diagrams[0]
   return parsed
-    ? { participants: parsed.participants, messages: parsed.messages }
-    : { participants: [], messages: [] }
+    ? { participants: parsed.participants, messages: parsed.messages, fragments: parsed.fragments }
+    : { participants: [], messages: [], fragments: [] }
 }
 
 /**
- * Build one sequence diagram from the two carriers: the participants/messages
+ * Build one sequence diagram from the carriers: the participants/messages
  * tables are authoritative (they carry kind and label columns); the PlantUML
  * block is only parsed when the tables are absent (hand-written files).
  *
  * Table columns — participants: `Name | Kind`; messages:
- * `# | From | To | Type | Message` (From/To hold participant *names*).
+ * `# | From | To | Type | Message` (From/To hold participant *names*), plus
+ * `Fragment | Branch` when the diagram has fragments (the fragment's 1-based
+ * number from the fragments table, and the zero-based alt branch); fragments:
+ * `# | Kind | Condition`, one row per branch condition.
  */
 function buildSequenceDiagram(
   baseId: string,
@@ -437,6 +453,7 @@ function buildSequenceDiagram(
   useCase: string,
   participantRows: string[][],
   messageRows: string[][],
+  fragmentRows: string[][],
   puml: string,
 ): SequenceDiagram {
   const participants: SeqParticipant[] = []
@@ -449,16 +466,41 @@ function buildSequenceDiagram(
     return participant
   }
 
+  // Fragments are built first — messages reference them by their 1-based
+  // number. Source: the fragments table (authoritative), or in the
+  // hand-written fallback the parsed PlantUML block.
+  const fragments: SeqFragment[] = []
+  const fragmentByNo = new Map<number, SeqFragment>()
+  for (const row of fragmentRows) {
+    // columns: # | Kind | Condition — rows sharing a number are the branches
+    const no = Number.parseInt((row[0] ?? '').trim(), 10)
+    if (!Number.isFinite(no) || no < 1) continue
+    let fragment = fragmentByNo.get(no)
+    if (!fragment) {
+      fragment = { id: `${baseId}-frag${fragments.length + 1}`, kind: normalizeFragmentKind(row[1]), conditions: [] }
+      fragments.push(fragment)
+      fragmentByNo.set(no, fragment)
+    }
+    fragment.conditions.push((row[2] ?? '').trim())
+  }
+
   let fromPuml = false
+  let pumlFallback: ReturnType<typeof parseSequencePuml> | null = null
   if (participantRows.length > 0) {
     for (const row of participantRows) {
       const name = (row[0] ?? '').trim()
       if (name) addParticipant(name, normalizeParticipantKind(row[1]))
     }
   } else if (puml.trim()) {
-    for (const participant of parseSequencePuml(puml).participants) {
+    pumlFallback = parseSequencePuml(puml)
+    for (const participant of pumlFallback.participants) {
       addParticipant(participant.name, participant.kind)
     }
+    pumlFallback.fragments.forEach((fragment, i) => {
+      const built: SeqFragment = { id: `${baseId}-frag${fragments.length + 1}`, kind: fragment.kind, conditions: [...fragment.conditions] }
+      fragments.push(built)
+      fragmentByNo.set(i + 1, built)
+    })
     fromPuml = true
   }
 
@@ -475,29 +517,45 @@ function buildSequenceDiagram(
   const messages: SeqMessage[] = []
   if (messageRows.length > 0) {
     messageRows.forEach((row, i) => {
-      // columns: # | From | To | Type | Message
-      const [, from, to, type, label] = row
-      messages.push({
+      // columns: # | From | To | Type | Message | Fragment | Branch
+      // (the last two only when the diagram has fragments)
+      const [, from, to, type, label, fragCell, branchCell] = row
+      const message: SeqMessage = {
         id: `${baseId}-m${i + 1}`,
         from: resolve(from ?? ''),
         to: resolve(to ?? ''),
         kind: normalizeMessageKind(type),
         label: (label ?? '').trim(),
-      })
+      }
+      const fragNo = Number.parseInt((fragCell ?? '').trim(), 10)
+      const fragment = Number.isFinite(fragNo) ? fragmentByNo.get(fragNo) : undefined
+      if (fragment) {
+        message.fragment = fragment.id
+        const branchNo = Number.parseInt((branchCell ?? '').trim(), 10)
+        if (Number.isFinite(branchNo) && branchNo >= 0) message.branch = branchNo
+      }
+      messages.push(message)
     })
-  } else if (fromPuml) {
-    parseSequencePuml(puml).messages.forEach((message, i) => {
-      messages.push({
+  } else if (fromPuml && pumlFallback) {
+    pumlFallback.messages.forEach((message, i) => {
+      const built: SeqMessage = {
         id: `${baseId}-m${i + 1}`,
         from: resolve(message.from),
         to: resolve(message.to),
         kind: message.kind,
         label: message.label,
-      })
+      }
+      // the parser references fragments by index — remap to the generated ids
+      const fragment = message.fragment !== undefined ? fragmentByNo.get(message.fragment + 1) : undefined
+      if (fragment) {
+        built.fragment = fragment.id
+        if (message.branch !== undefined) built.branch = message.branch
+      }
+      messages.push(built)
     })
   }
 
-  return { id: baseId, title, useCase, participants, messages }
+  return { id: baseId, title, useCase, participants, messages, fragments }
 }
 
 /* ================= Markdown export ================= */
@@ -581,6 +639,17 @@ export function toMarkdown(doc: DocumentModel): string {
       out.push(`**Business rules exercised:** ${uc.ruleRefs.map(mdCell).join(', ')}`)
       out.push('')
     }
+    // UML relations — exported only when used, so documents without them
+    // round-trip byte-identical.
+    const includes = uc.includes.map(r => r.trim()).filter(Boolean)
+    if (includes.length > 0) {
+      out.push(`**Includes:** ${includes.map(mdCell).join(', ')}`)
+      out.push('')
+    }
+    if (uc.extends.trim()) {
+      out.push(`**Extends:** ${mdCell(uc.extends.trim())}`)
+      out.push('')
+    }
   }
 
   out.push('')
@@ -609,12 +678,35 @@ export function toMarkdown(doc: DocumentModel): string {
       out.push(`| ${mdCell(participant.name)} | ${mdCell(participant.kind)} |`)
     }
     out.push('')
-    out.push('| # | From | To | Type | Message |')
-    out.push('|---|------|----|------|---------|')
+    // Fragments export only when used: one row per branch condition, keyed by
+    // the 1-based number the messages table references in its Fragment column.
+    const withFragments = diagram.fragments.length > 0
+    if (withFragments) {
+      out.push('| # | Kind | Condition |')
+      out.push('|---|------|-----------|')
+      diagram.fragments.forEach((fragment, i) => {
+        for (const condition of fragment.conditions) {
+          out.push(`| ${i + 1} | ${mdCell(fragment.kind)} | ${mdCell(condition)} |`)
+        }
+      })
+      out.push('')
+    }
+    if (withFragments) {
+      out.push('| # | From | To | Type | Message | Fragment | Branch |')
+      out.push('|---|------|----|------|---------|----------|--------|')
+    } else {
+      out.push('| # | From | To | Type | Message |')
+      out.push('|---|------|----|------|---------|')
+    }
     diagram.messages.forEach((message, i) => {
       const from = diagram.participants.find(p => p.id === message.from)?.name ?? message.from
       const to = diagram.participants.find(p => p.id === message.to)?.name ?? message.to
-      out.push(`| ${i + 1} | ${mdCell(from)} | ${mdCell(to)} | ${mdCell(message.kind)} | ${mdCell(message.label)} |`)
+      const fragNo = message.fragment ? diagram.fragments.findIndex(f => f.id === message.fragment) : -1
+      const fragCell = fragNo >= 0 ? String(fragNo + 1) : ''
+      const branchCell = fragNo >= 0 && message.branch !== undefined ? String(message.branch) : ''
+      out.push(withFragments
+        ? `| ${i + 1} | ${mdCell(from)} | ${mdCell(to)} | ${mdCell(message.kind)} | ${mdCell(message.label)} | ${fragCell} | ${branchCell} |`
+        : `| ${i + 1} | ${mdCell(from)} | ${mdCell(to)} | ${mdCell(message.kind)} | ${mdCell(message.label)} |`)
     })
   }
   out.push('')
@@ -857,6 +949,7 @@ export function fromMarkdown(text: string): DocumentModel | null {
 function parseSequenceBlockMd(heading: string, lines: string[]): SequenceDiagram {
   const participantRows: string[][] = []
   const messageRows: string[][] = []
+  const fragmentRows: string[][] = []
   const pumlLines: string[] = []
   let useCase = ''
   let inFence = false
@@ -878,16 +971,18 @@ function parseSequenceBlockMd(heading: string, lines: string[]): SequenceDiagram
     }
     if (line.trim().startsWith('|')) {
       const { rows, next } = markdownTableRows(lines, i)
-      // classify by column count: 2 = participants (Name|Kind), 5 = messages
+      // classify by column count: 2 = participants (Name|Kind), 3 = fragments
+      // (#|Kind|Condition), 5 (or 7 with Fragment/Branch) = messages
       for (const row of rows) {
         if (row.length >= 5) messageRows.push(row)
+        else if (row.length === 3) fragmentRows.push(row)
         else if (row.length === 2) participantRows.push(row)
       }
       i = next - 1
     }
   }
   const baseId = `seq-${String((sequenceCounter += 1)).padStart(2, '0')}`
-  return buildSequenceDiagram(baseId, heading, useCase, participantRows, messageRows, pumlLines.join('\n'))
+  return buildSequenceDiagram(baseId, heading, useCase, participantRows, messageRows, fragmentRows, pumlLines.join('\n'))
 }
 
 /** Parse one `### UC-…` block: field table, labelled lines, flow tables. */
@@ -899,6 +994,8 @@ function parseUseCaseBlock(heading: string, lines: string[]): UseCase {
   let mainFlow: string[][] = []
   let extensions: string[][] = []
   let ruleRefs: string[] = []
+  let includes: string[] = []
+  let extendsRef = ''
 
   let mode: 'preconditions' | 'mainflow' | 'extensions' | null = null
   for (let i = 0; i < lines.length; i += 1) {
@@ -934,6 +1031,14 @@ function parseUseCaseBlock(heading: string, lines: string[]): UseCase {
           ruleRefs = value.split(/[,;]/).map(r => r.trim()).filter(Boolean)
           mode = null
           break
+        case 'includes':
+          includes = value.split(/[,;]/).map(r => r.trim()).filter(Boolean)
+          mode = null
+          break
+        case 'extends':
+          extendsRef = value
+          mode = null
+          break
         default: mode = null
       }
       continue
@@ -944,7 +1049,7 @@ function parseUseCaseBlock(heading: string, lines: string[]): UseCase {
       if (pre) preconditions.push(pre[1].trim())
     }
   }
-  return buildUseCase(heading, fields, goal, preconditions, mainFlow, postcondition, extensions, ruleRefs)
+  return buildUseCase(heading, fields, goal, preconditions, mainFlow, postcondition, extensions, ruleRefs, includes, extendsRef)
 }
 
 /* ================= AsciiDoc export ================= */
@@ -1041,6 +1146,17 @@ export function toAsciiDoc(doc: DocumentModel): string {
       out.push(`*Business rules exercised:* ${uc.ruleRefs.map(mdCell).join(', ')}`)
       out.push('')
     }
+    // UML relations — exported only when used, so documents without them
+    // round-trip byte-identical.
+    const includes = uc.includes.map(r => r.trim()).filter(Boolean)
+    if (includes.length > 0) {
+      out.push(`*Includes:* ${includes.map(mdCell).join(', ')}`)
+      out.push('')
+    }
+    if (uc.extends.trim()) {
+      out.push(`*Extends:* ${mdCell(uc.extends.trim())}`)
+      out.push('')
+    }
   }
 
   out.push('')
@@ -1070,14 +1186,30 @@ export function toAsciiDoc(doc: DocumentModel): string {
       '1,1',
     ))
     out.push('')
+    // Fragments export only when used: one row per branch condition, keyed by
+    // the 1-based number the messages table references in its Fragment column.
+    const withFragments = diagram.fragments.length > 0
+    if (withFragments) {
+      out.push(...adocTable(
+        ['#', 'Kind', 'Condition'],
+        diagram.fragments.flatMap((fragment, i) => fragment.conditions.map(condition => [String(i + 1), fragment.kind, condition])),
+        '1,1,2',
+      ))
+      out.push('')
+    }
     out.push(...adocTable(
-      ['#', 'From', 'To', 'Type', 'Message'],
+      withFragments ? ['#', 'From', 'To', 'Type', 'Message', 'Fragment', 'Branch'] : ['#', 'From', 'To', 'Type', 'Message'],
       diagram.messages.map((message, i) => {
         const from = diagram.participants.find(p => p.id === message.from)?.name ?? message.from
         const to = diagram.participants.find(p => p.id === message.to)?.name ?? message.to
-        return [String(i + 1), from, to, message.kind, message.label]
+        const fragNo = message.fragment ? diagram.fragments.findIndex(f => f.id === message.fragment) : -1
+        const row = [String(i + 1), from, to, message.kind, message.label]
+        if (withFragments) {
+          row.push(fragNo >= 0 ? String(fragNo + 1) : '', fragNo >= 0 && message.branch !== undefined ? String(message.branch) : '')
+        }
+        return row
       }),
-      '1,1,1,1,2',
+      withFragments ? '1,1,1,1,2,1,1' : '1,1,1,1,2',
     ))
   })
 
@@ -1266,6 +1398,7 @@ export function fromAsciiDoc(text: string): DocumentModel | null {
 function parseSequenceBlockAdoc(heading: string, lines: string[]): SequenceDiagram {
   const participantRows: string[][] = []
   const messageRows: string[][] = []
+  const fragmentRows: string[][] = []
   const pumlLines: string[] = []
   let useCase = ''
   let inListing = false
@@ -1286,16 +1419,18 @@ function parseSequenceBlockAdoc(heading: string, lines: string[]): SequenceDiagr
     }
     if (line.trim().startsWith('[cols=')) {
       const { rows, next } = adocTableRows(lines, i)
-      // classify by column count: 2 = participants, 5 = messages
+      // classify by column count: 2 = participants, 3 = fragments
+      // (#|Kind|Condition), 5 (or 7 with Fragment/Branch) = messages
       for (const row of rows) {
         if (row.length >= 5) messageRows.push(row)
+        else if (row.length === 3) fragmentRows.push(row)
         else if (row.length === 2) participantRows.push(row)
       }
       i = next - 1
     }
   }
   const baseId = `seq-${String((sequenceCounter += 1)).padStart(2, '0')}`
-  return buildSequenceDiagram(baseId, heading, useCase, participantRows, messageRows, pumlLines.join('\n'))
+  return buildSequenceDiagram(baseId, heading, useCase, participantRows, messageRows, fragmentRows, pumlLines.join('\n'))
 }
 
 function parseUseCaseBlockAdoc(heading: string, lines: string[]): UseCase {
@@ -1306,6 +1441,8 @@ function parseUseCaseBlockAdoc(heading: string, lines: string[]): UseCase {
   let mainFlow: string[][] = []
   let extensions: string[][] = []
   let ruleRefs: string[] = []
+  let includes: string[] = []
+  let extendsRef = ''
 
   let mode: 'preconditions' | 'mainflow' | 'extensions' | null = null
   for (let i = 0; i < lines.length; i += 1) {
@@ -1338,6 +1475,14 @@ function parseUseCaseBlockAdoc(heading: string, lines: string[]): UseCase {
           ruleRefs = value.split(/[,;]/).map(r => r.trim()).filter(Boolean)
           mode = null
           break
+        case 'includes':
+          includes = value.split(/[,;]/).map(r => r.trim()).filter(Boolean)
+          mode = null
+          break
+        case 'extends':
+          extendsRef = value
+          mode = null
+          break
         default: mode = null
       }
       continue
@@ -1348,7 +1493,7 @@ function parseUseCaseBlockAdoc(heading: string, lines: string[]): UseCase {
       if (pre) preconditions.push(pre[1].trim())
     }
   }
-  return buildUseCase(heading, fields, goal, preconditions, mainFlow, postcondition, extensions, ruleRefs)
+  return buildUseCase(heading, fields, goal, preconditions, mainFlow, postcondition, extensions, ruleRefs, includes, extendsRef)
 }
 
 function parseStateMachineAdoc(lines: string[]): StateMachine {

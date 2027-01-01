@@ -73,12 +73,14 @@ describe('document store', () => {
           { from: 'Ann', to: 'Svc', kind: 'sync', label: 'ping' },
           { from: 'Svc', to: 'Svc', kind: 'self', label: 'think' },
         ],
+        fragments: [],
       },
       {
         // no title — the store falls back to a generated one
         title: '',
         participants: [{ name: 'X', kind: 'participant' }],
         messages: [],
+        fragments: [],
       },
     ])
     const diagrams = useSdd.getState().doc.diagrams

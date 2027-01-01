@@ -101,6 +101,8 @@ does not ship yet.</p>
           { id: 'uc-01-x2', step: '2a', condition: '[persistence fails — e.g. the email is taken]', behavior: '"Registration failed:" plus the root-cause message is shown; the form keeps its values.', backTo: '2' },
         ],
         ruleRefs: ['BR-01', 'BR-02', 'BR-03', 'BR-04', 'NFR-01'],
+        includes: [],
+        extends: '',
       },
       {
         id: 'uc-02',
@@ -128,6 +130,8 @@ does not ship yet.</p>
           { id: 'uc-02-x3', step: '4a', condition: '[any other error]', behavior: '400 Bad Request {"error": message}.', backTo: '— (end)' },
         ],
         ruleRefs: ['BR-01', 'BR-02', 'BR-03', 'BR-04', 'BR-07', 'NFR-02'],
+        includes: [],
+        extends: '',
       },
       {
         id: 'uc-03',
@@ -148,6 +152,8 @@ does not ship yet.</p>
           { id: 'uc-03-x1', step: '1a', condition: '[no members are registered]', behavior: 'The table shows "No registered members." / the JSON array is empty.', backTo: '— (end)' },
         ],
         ruleRefs: ['BR-05', 'NFR-02'],
+        includes: [],
+        extends: '',
       },
       {
         id: 'uc-04',
@@ -171,6 +177,8 @@ does not ship yet.</p>
           { id: 'uc-04-x1', step: '2a', condition: '[no member has this id]', behavior: '404 Not Found (BR-06).', backTo: '— (end)' },
         ],
         ruleRefs: ['BR-06', 'NFR-02'],
+        includes: [],
+        extends: '',
       },
     ],
     diagrams: [
@@ -197,6 +205,7 @@ does not ship yet.</p>
           { id: 'seq-01-m7', from: 'seq-01-p7', to: 'seq-01-p5', kind: 'sync', label: 'findAllOrderedByName()' },
           { id: 'seq-01-m8', from: 'seq-01-p3', to: 'seq-01-p2', kind: 'return', label: 'FacesMessage "Registered!"' },
         ],
+        fragments: [],
       },
       {
         id: 'seq-02',
@@ -220,6 +229,7 @@ does not ship yet.</p>
           { id: 'seq-02-m7', from: 'seq-02-p5', to: 'seq-02-p6', kind: 'sync', label: 'persist(member)' },
           { id: 'seq-02-m8', from: 'seq-02-p2', to: 'seq-02-p1', kind: 'return', label: '200 OK' },
         ],
+        fragments: [],
       },
       {
         id: 'seq-03',
@@ -242,6 +252,7 @@ does not ship yet.</p>
           { id: 'seq-03-m7', from: 'seq-03-p3', to: 'seq-03-p2', kind: 'return', label: 'members' },
           { id: 'seq-03-m8', from: 'seq-03-p2', to: 'seq-03-p1', kind: 'return', label: 'Renders the rows — or "No registered members."' },
         ],
+        fragments: [],
       },
       {
         id: 'seq-04',
@@ -261,6 +272,7 @@ does not ship yet.</p>
           { id: 'seq-04-m5', from: 'seq-04-p3', to: 'seq-04-p2', kind: 'return', label: 'Member or null' },
           { id: 'seq-04-m6', from: 'seq-04-p2', to: 'seq-04-p1', kind: 'return', label: '200 member JSON — or 404 Not Found' },
         ],
+        fragments: [],
       },
     ],
     rules: [

@@ -177,7 +177,7 @@ describe('parseSequencePlantUml', () => {
     expect(result.diagrams[0].messages).toHaveLength(1)
   })
 
-  it('skips fragments, notes and directives — but warns about them', () => {
+  it('parses alt fragments into the model — and still skips notes and directives', () => {
     const result = parseSequencePlantUml([
       '@startuml',
       "' a comment",
@@ -203,10 +203,60 @@ describe('parseSequencePlantUml', () => {
     const diagram = result.diagrams[0]
     // the messages inside the fragment and around it all make it across …
     expect(diagram.messages.map(m => m.label)).toEqual(['ping', 'pong', 'decline', 'done'])
-    // … and the warnings say what the flat model could not carry
-    expect(result.warnings.some(w => w.includes('structural line'))).toBe(true)
+    // … and the alt frame is modelled: its messages reference it, one per branch
+    expect(diagram.fragments).toEqual([{ kind: 'alt', conditions: ['ok', 'declined'] }])
+    expect(diagram.messages.map(m => m.fragment)).toEqual([undefined, 0, 0, undefined])
+    expect(diagram.messages.map(m => m.branch)).toEqual([undefined, 0, 1, undefined])
+    // the warnings cover what is still left out — but no longer the fragments
     expect(result.warnings.some(w => w.includes('note line'))).toBe(true)
     expect(result.warnings.some(w => w.includes('directive line'))).toBe(true)
+    expect(result.warnings.some(w => w.includes('unsupported fragment'))).toBe(false)
+  })
+
+  it('parses opt and loop fragments — condition brackets are syntax, not content', () => {
+    const result = parseSequencePlantUml([
+      '@startuml',
+      'A -> B : start',
+      'opt [payment exists]',
+      'B --> A : receipt',
+      'end',
+      'loop 3 times',
+      'A -> B : retry',
+      'end',
+      '@enduml',
+    ].join('\n'))
+    const diagram = result.diagrams[0]
+    expect(diagram.fragments).toEqual([
+      { kind: 'opt', conditions: ['payment exists'] },
+      { kind: 'loop', conditions: ['3 times'] },
+    ])
+    expect(diagram.messages.map(m => m.fragment)).toEqual([undefined, 0, 1])
+    // opt/loop carry a single guard — no branch numbering
+    expect(diagram.messages.every(m => m.branch === undefined)).toBe(true)
+  })
+
+  it('keeps the messages of nested and unsupported frames with the surrounding fragment — and reports them', () => {
+    const result = parseSequencePlantUml([
+      '@startuml',
+      'loop each item',
+      'A -> B : fetch',
+      'alt found',
+      'B --> A : item',
+      'end',
+      'par',
+      'A -> C : side',
+      'end',
+      'end',
+      '@enduml',
+    ].join('\n'))
+    const diagram = result.diagrams[0]
+    // only the top-level frame is modelled …
+    expect(diagram.fragments).toEqual([{ kind: 'loop', conditions: ['each item'] }])
+    // … the nested alt and the par stay messages of the loop frame …
+    expect(diagram.messages.map(m => m.label)).toEqual(['fetch', 'item', 'side'])
+    expect(diagram.messages.every(m => m.fragment === 0)).toBe(true)
+    // … and the report counts them (nested alt + par)
+    expect(result.warnings.some(w => w.includes('unsupported fragment'))).toBe(true)
   })
 
   it('reports unrecognized lines with their line number', () => {

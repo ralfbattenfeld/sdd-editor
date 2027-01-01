@@ -35,6 +35,24 @@ function ensureDiagrams(doc: DocumentModel): DocumentModel {
 }
 
 /**
+ * Documents predating the UML use-case relations (chapter 3) and the sequence
+ * fragments (chapter 4) — fill the new fields in place so older stored
+ * documents keep loading.
+ */
+function ensureRelations(doc: DocumentModel): DocumentModel {
+  doc.useCases = doc.useCases.map(uc => ({
+    ...uc,
+    includes: Array.isArray((uc as { includes?: unknown }).includes) ? uc.includes : [],
+    extends: typeof (uc as { extends?: unknown }).extends === 'string' ? uc.extends : '',
+  }))
+  doc.diagrams = doc.diagrams.map(diagram => ({
+    ...diagram,
+    fragments: Array.isArray((diagram as { fragments?: unknown }).fragments) ? diagram.fragments : [],
+  }))
+  return doc
+}
+
+/**
  * Documents predating chapter 2 get an empty data model — unlike the Petri
  * model there is nothing to derive it from; the analyst builds it (or imports
  * a `.dbml` / SQL file) in the chapter.
@@ -84,7 +102,7 @@ export function migrateDocument(raw: unknown): DocumentModel | null {
     typeof doc.machine === 'object' &&
     Array.isArray((doc.machine as StateMachine).states)
   ) {
-    return ensurePetri(ensureDataModel(ensureDiagrams(doc as unknown as DocumentModel)))
+    return ensureRelations(ensurePetri(ensureDataModel(ensureDiagrams(doc as unknown as DocumentModel))))
   }
 
   // v1 shape: { title, chapters: { intro, usecases, rules }, machine }
@@ -94,7 +112,7 @@ export function migrateDocument(raw: unknown): DocumentModel | null {
     return null
   }
 
-  return {
+  return ensureRelations({
     title: typeof doc.title === 'string' ? doc.title : '',
     intro: chapters.intro,
     datamodel: emptyDataModel(),
@@ -103,7 +121,7 @@ export function migrateDocument(raw: unknown): DocumentModel | null {
     rules: parseRulesHtml(typeof chapters.rules === 'string' ? chapters.rules : ''),
     machine,
     petri: derivePetriFromMachine(machine),
-  }
+  })
 }
 
 let legacyCounter = 0
@@ -126,6 +144,8 @@ function emptyUseCase(ref: string, title: string): UseCase {
     postcondition: '',
     extensions: [],
     ruleRefs: [],
+    includes: [],
+    extends: '',
   }
 }
 
