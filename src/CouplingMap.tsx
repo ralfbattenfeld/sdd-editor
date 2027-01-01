@@ -1,7 +1,8 @@
-import { useEffect, useMemo } from 'react'
-import type { MouseEvent } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import type { MouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import {
   ReactFlow,
+  ReactFlowProvider,
   Background,
   BackgroundVariant,
   Controls,
@@ -10,6 +11,8 @@ import {
   PanOnScrollMode,
   Position,
   MarkerType,
+  useReactFlow,
+  useStore,
 } from '@xyflow/react'
 import type { Node, Edge, NodeProps } from '@xyflow/react'
 import { useSdd } from './store'
@@ -96,6 +99,147 @@ const EDGE_MARKER = {
   dangling: { type: MarkerType.ArrowClosed, color: '#e5484d', width: 16, height: 16 },
 }
 
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
+
+/**
+ * Scrollbar geometry for one axis of the map: the graph's content on screen,
+ * how big the thumb is (the visible fraction of the content) and where the
+ * content sits on the scroll range (u = 0 shows the content's start edge,
+ * u = 1 its end edge). `tMin`/`tMax` are the viewport translate the thumb
+ * maps onto, so dragging the thumb is a plain lerp between them.
+ */
+export function axisGeometry(origin: number, size: number, t: number, z: number, view: number) {
+  const span = size * z
+  if (view <= 0 || span <= 0 || span <= view) {
+    // Everything fits on this axis (or nothing is measured yet) — no scrolling.
+    return { visible: false, sizeFrac: 1, u: 0, tMin: t, tMax: t }
+  }
+  const tMax = -origin * z // content's start edge at the viewport's start edge
+  const tMin = view - (origin + size) * z // content's end edge at the viewport's end edge
+  return { visible: true, sizeFrac: view / span, u: clamp01((tMax - t) / (tMax - tMin)), tMin, tMax }
+}
+
+/**
+ * The graph's extent in graph coordinates: every node's position plus its
+ * measured size. Computed here rather than via getNodesBounds, which warns
+ * in development unless a nodeLookup is handed to it.
+ */
+function nodesBounds(nodes: Node[]) {
+  if (nodes.length === 0) return { x: 0, y: 0, width: 0, height: 0 }
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const n of nodes) {
+    const w = n.measured?.width ?? 0
+    const h = n.measured?.height ?? 0
+    minX = Math.min(minX, n.position.x)
+    minY = Math.min(minY, n.position.y)
+    maxX = Math.max(maxX, n.position.x + w)
+    maxY = Math.max(maxY, n.position.y + h)
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+}
+
+/** Both axes' geometry from the live React Flow store: content bounds, transform, viewport size. */
+function useMapGeometry() {
+  const nodes = useStore(s => s.nodes)
+  const transform = useStore(s => s.transform)
+  const width = useStore(s => s.width)
+  const height = useStore(s => s.height)
+  return useMemo(() => {
+    const bounds = nodesBounds(nodes)
+    const [tx, ty, tz] = transform
+    return {
+      horizontal: axisGeometry(bounds.x, bounds.width, tx, tz, width),
+      vertical: axisGeometry(bounds.y, bounds.height, ty, tz, height),
+    }
+  }, [nodes, transform, width, height])
+}
+
+/**
+ * A real scroll bar for one axis of the map: drag the thumb (or click the
+ * track) to move the viewport. The thumb's position mirrors the live
+ * viewport transform, so wheel-panning and node dragging keep it in sync.
+ */
+function ViewportScrollbar({ orientation, geometry, onTranslate }: {
+  orientation: 'horizontal' | 'vertical'
+  geometry: ReturnType<typeof axisGeometry>
+  onTranslate: (t: number) => void
+}) {
+  const trackRef = useRef<HTMLDivElement>(null)
+  const thumbRef = useRef<HTMLDivElement>(null)
+
+  const beginPointer = (event: ReactPointerEvent, jumpU?: number) => {
+    const track = trackRef.current
+    if (!track || !geometry.visible) return
+    event.preventDefault()
+    const rect = track.getBoundingClientRect()
+    const trackPx = orientation === 'vertical' ? rect.height : rect.width
+    const travelPx = trackPx * (1 - geometry.sizeFrac)
+    const startPointer = orientation === 'vertical' ? event.clientY : event.clientX
+    const startU = jumpU ?? geometry.u
+    const apply = (u: number) => onTranslate(geometry.tMax - u * (geometry.tMax - geometry.tMin))
+    if (jumpU !== undefined) apply(jumpU)
+    const move = (ev: globalThis.PointerEvent) => {
+      const current = orientation === 'vertical' ? ev.clientY : ev.clientX
+      apply(clamp01(startU + (current - startPointer) / (travelPx || 1)))
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  const onTrackPointerDown = (event: ReactPointerEvent) => {
+    const track = trackRef.current
+    if (!track || !geometry.visible) return
+    // A press on the track (not the thumb) jumps the view there first, then
+    // the drag continues from the new position.
+    if (event.target !== thumbRef.current) {
+      const rect = track.getBoundingClientRect()
+      const trackPx = orientation === 'vertical' ? rect.height : rect.width
+      const thumbPx = geometry.sizeFrac * trackPx
+      const pos = (orientation === 'vertical' ? event.clientY : event.clientX)
+        - (orientation === 'vertical' ? rect.top : rect.left)
+      beginPointer(event, clamp01((pos - thumbPx / 2) / ((trackPx - thumbPx) || 1)))
+      return
+    }
+    beginPointer(event)
+  }
+
+  const fraction = geometry.visible ? geometry : null
+  const thumbStyle = fraction && (orientation === 'vertical'
+    ? { top: `${fraction.u * (1 - fraction.sizeFrac) * 100}%`, height: `${fraction.sizeFrac * 100}%` }
+    : { left: `${fraction.u * (1 - fraction.sizeFrac) * 100}%`, width: `${fraction.sizeFrac * 100}%` })
+
+  return (
+    <div
+      ref={trackRef}
+      className={`cpl-sb cpl-sb-${orientation === 'vertical' ? 'v' : 'h'}${geometry.visible ? '' : ' cpl-sb-idle'}`}
+      onPointerDown={onTrackPointerDown}
+      role="scrollbar"
+      aria-orientation={orientation}
+      aria-valuenow={geometry.visible ? Math.round(geometry.u * 100) : undefined}
+    >
+      {thumbStyle && <div ref={thumbRef} className="cpl-sb-thumb" style={thumbStyle} />}
+    </div>
+  )
+}
+
+/** The map's scroll bar for one axis, wired to the React Flow viewport. */
+function MapScrollbar({ orientation }: { orientation: 'horizontal' | 'vertical' }) {
+  const geometry = useMapGeometry()[orientation]
+  const { getViewport, setViewport } = useReactFlow()
+  const onTranslate = (t: number) => {
+    const vp = getViewport()
+    setViewport(orientation === 'vertical' ? { x: vp.x, y: t, zoom: vp.zoom } : { x: t, y: vp.y, zoom: vp.zoom })
+  }
+  return <ViewportScrollbar orientation={orientation} geometry={geometry} onTranslate={onTranslate} />
+}
+
 export function CouplingMap({ onClose, onOpenCheck }: { onClose: () => void; onOpenCheck: () => void }) {
   const doc = useSdd(s => s.doc)
   const issues = useSdd(s => s.issues)
@@ -169,30 +313,41 @@ export function CouplingMap({ onClose, onOpenCheck }: { onClose: () => void; onO
         <button onClick={onClose} aria-label="Close coupling map">✕ Close</button>
       </div>
       <div className="cpl-canvas">
-        <ReactFlow
-          nodes={rfNodes}
-          edges={rfEdges}
-          nodeTypes={nodeTypes}
-          fitView
-          fitViewOptions={{ padding: 0.12 }}
-          // A big document (a dozen rules and up per column) grows the graph
-          // beyond any screen: fitView would shrink it to a thumbnail, so the
-          // zoom is floored at a size where the nodes stay recognizable —
-          // the minimap carries the overview, the canvas the readable view.
-          minZoom={0.5}
-          maxZoom={1.5}
-          // The wheel scrolls the map (free = both axes); Ctrl/⌘+wheel and
-          // trackpad pinch zoom — see zoomActivationKeyCode / zoomOnPinch.
-          panOnScroll
-          panOnScrollMode={PanOnScrollMode.Free}
-          nodesConnectable={false}
-          proOptions={{ hideAttribution: true }}
-          onNodeClick={onNodeClick}
-        >
-          <Background variant={BackgroundVariant.Dots} gap={24} size={1} />
-          <Controls showInteractive={false} />
-          <MiniMap pannable zoomable />
-        </ReactFlow>
+        {/* The provider lets the scroll bars below read and steer the map's
+            viewport; they sit as layout siblings of the canvas, so they never
+            overlap the minimap or the controls. */}
+        <ReactFlowProvider>
+          <div className="cpl-map-main">
+            <div className="cpl-flow">
+              <ReactFlow
+                nodes={rfNodes}
+                edges={rfEdges}
+                nodeTypes={nodeTypes}
+                fitView
+                fitViewOptions={{ padding: 0.12 }}
+                // A big document (a dozen rules and up per column) grows the graph
+                // beyond any screen: fitView would shrink it to a thumbnail, so the
+                // zoom is floored at a size where the nodes stay recognizable —
+                // the minimap carries the overview, the canvas the readable view.
+                minZoom={0.5}
+                maxZoom={1.5}
+                // The wheel scrolls the map (free = both axes); Ctrl/⌘+wheel and
+                // trackpad pinch zoom — see zoomActivationKeyCode / zoomOnPinch.
+                panOnScroll
+                panOnScrollMode={PanOnScrollMode.Free}
+                nodesConnectable={false}
+                proOptions={{ hideAttribution: true }}
+                onNodeClick={onNodeClick}
+              >
+                <Background variant={BackgroundVariant.Dots} gap={24} size={1} />
+                <Controls showInteractive={false} />
+                <MiniMap pannable zoomable />
+              </ReactFlow>
+            </div>
+            <MapScrollbar orientation="vertical" />
+          </div>
+          <MapScrollbar orientation="horizontal" />
+        </ReactFlowProvider>
       </div>
     </div>
   )
