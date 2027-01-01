@@ -553,8 +553,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
 }
 
 /* ---------- chapter 6: functional rules ---------- */
-/* The rules chapter uses the whole page width — the text areas are the
-   content, and a cramped column makes them miserable to maintain. */
+/* Chapters 3, 4 and 6 are working chapters — their fields and tables are the
+   content, and a narrow column makes them miserable to maintain; they run the
+   whole page width. The prose chapter (1) keeps the comfortable reading cap. */
 .chapter-page-wide { max-width: none; }
 .rules-list { display: flex; flex-direction: column; gap: 14px; }
 .rule-card {

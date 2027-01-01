@@ -21,7 +21,7 @@ export function UseCasesChapter() {
   const [view, setView] = useState<'edit' | 'diagram'>('edit')
 
   return (
-    <div className="chapter-page">
+    <div className="chapter-page chapter-page-wide">
       <div className="chapter-view-bar">
         <div className="chapter-view-toggle" role="tablist" aria-label="Use case view">
           <button role="tab" aria-selected={view === 'edit'} className={view === 'edit' ? 'active' : ''} onClick={() => setView('edit')}>

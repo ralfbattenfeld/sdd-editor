@@ -30,7 +30,7 @@ export function SequencesChapter() {
   const [importOpen, setImportOpen] = useState(false)
 
   return (
-    <div className="chapter-page">
+    <div className="chapter-page chapter-page-wide">
       {/* UC refs offered by the per-card "use case" link fields */}
       <datalist id="seq-uc-refs">
         {useCases.map(uc => (
