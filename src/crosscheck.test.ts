@@ -244,6 +244,71 @@ describe('sequence diagrams (chapter 4)', () => {
   })
 })
 
+describe('base foundations (optional embedded layers)', () => {
+  /** A document carrying both base layers — data model "platform_user", rule BR-90. */
+  function withBase(): DocumentModel {
+    const d = doc()
+    d.base = {
+      dataModel: {
+        title: 'Platform core',
+        version: 'dm-v3',
+        content: {
+          name: 'Platform core (data)',
+          entities: [{ id: 'base-ent', name: 'platform_user', note: '', attributes: [], position: { x: 0, y: 0 } }],
+          relationships: [],
+        },
+      },
+      rules: {
+        title: 'Platform core',
+        version: 'rules-v7',
+        content: [{ id: 'base-rule', ref: 'BR-90', description: 'Every platform user has a verified email.', source: 'Compliance' }],
+      },
+    }
+    return d
+  }
+
+  it('resolves a use case rule reference against the base rules', () => {
+    const d = withBase()
+    d.useCases[0].ruleRefs = ['BR-90'] // a base rule, not a local one
+    expect(validateCrossReferences(d).some(i => i.code === 'uc-unknown-rule' && i.message.includes('BR-90'))).toBe(false)
+  })
+
+  it('still flags a rule reference that exists in neither layer', () => {
+    const d = withBase()
+    d.useCases[0].ruleRefs = ['BR-99']
+    expect(validateCrossReferences(d).some(i => i.code === 'uc-unknown-rule' && i.message.includes('BR-99'))).toBe(true)
+  })
+
+  it('flags a local rule that reuses a base reference', () => {
+    const d = withBase()
+    d.rules.push({ id: 'local-dup', ref: 'BR-90', description: 'Collides with the base rule.', source: '' })
+    const dup = validateCrossReferences(d).find(i => i.code === 'base-rule-duplicate-ref')
+    expect(dup?.severity).toBe('error')
+    expect(dup?.message).toContain('BR-90')
+    expect(dup?.targetIds).toEqual(['local-dup'])
+  })
+
+  it('exempts base rules from the "not exercised" note', () => {
+    const d = withBase()
+    // No use case references BR-90 — the base spec owns it; other business parts may exercise it.
+    expect(validateCrossReferences(d).some(i => i.code === 'rule-not-exercised' && i.message.includes('BR-90'))).toBe(false)
+  })
+
+  it('flags a local entity that redefines a base table (case-insensitive)', () => {
+    const d = withBase()
+    d.datamodel.entities.push({ id: 'local-ent', name: 'Platform_User', note: '', attributes: [], position: { x: 0, y: 0 } })
+    const dup = validateCrossReferences(d).find(i => i.code === 'base-dm-duplicate-name')
+    expect(dup?.severity).toBe('error')
+    expect(dup?.message).toContain('Platform_User')
+    expect(dup?.chapter).toBe('datamodel')
+  })
+
+  it('leaves a document without a base untouched', () => {
+    const issues = validateCrossReferences(doc())
+    expect(issues.some(i => i.code === 'base-rule-duplicate-ref' || i.code === 'base-dm-duplicate-name')).toBe(false)
+  })
+})
+
 describe('validateDocument', () => {
   it('runs the data model, machine and petri checks and the cross-chapter checks together', () => {
     const d = doc()

@@ -1,5 +1,6 @@
 import { validateDataModel, validateMachine } from './validation'
 import { analyzePetri } from './petrianalysis'
+import { allRuleRefs, baseEntityNames, baseRuleRefs } from './base'
 import type { DocumentModel, Issue, IssueSeverity, UseCase } from './types'
 
 /**
@@ -12,10 +13,14 @@ import type { DocumentModel, Issue, IssueSeverity, UseCase } from './types'
  * sequence diagrams, the state machine and the functional rules stay
  * consistent with each other:
  *
- *  - use cases: unique refs, every `rules exercised` ref exists in chapter 6,
- *    «include»/«extend» relations point at other, existing use cases;
+ *  - use cases: unique refs, every `rules exercised` ref exists in chapter 6
+ *    *or the base rules*, «include»/«extend» relations point at other,
+ *    existing use cases;
  *  - functional rules: unique refs, every business rule (BR-) is exercised by
- *    at least one use case (other prefixes, e.g. NFR-, are review notes);
+ *    at least one use case (other prefixes, e.g. NFR-, are review notes); a
+ *    local rule must not reuse a reference the base rules already define;
+ *  - base foundations: a local data-model entity must not redefine a table the
+ *    base data model already defines (the base layers are read-only context);
  *  - state machine: every transition's *Use case* column names a real UC
  *    (the link is focusable on the canvas);
  *  - sequence diagrams: every diagram's use-case link names a real UC, the
@@ -44,7 +49,8 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
 
   const { useCases, diagrams, rules, machine } = doc
   const ucRefs = new Set(useCases.map(uc => uc.ref.trim()).filter(Boolean))
-  const ruleRefs = new Set(rules.map(r => r.ref.trim()).filter(Boolean))
+  // A use case may exercise a local *or* a base rule — resolve against the union.
+  const ruleRefs = allRuleRefs(doc)
 
   // --- use cases (chapter 3) ------------------------------------------------
   const seenUcRefs = new Map<string, UseCase[]>()
@@ -100,6 +106,7 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
     }
   }
   const seenRuleRefs = new Set<string>()
+  const baseRefs = baseRuleRefs(doc)
   for (const rule of rules) {
     const ref = rule.ref.trim()
     if (!ref) {
@@ -108,6 +115,10 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
     }
     if (seenRuleRefs.has(ref)) {
       push('error', 'rule-duplicate-ref', 'rules', `Duplicate rule reference "${ref}" — refs must be unique.`, [rule.id])
+    }
+    if (baseRefs.has(ref)) {
+      push('error', 'base-rule-duplicate-ref', 'rules',
+        `Rule ${ref} is already defined in the base rules (${doc.base?.rules?.title?.trim() || 'the base'}) — a local rule must not reuse a base reference.`, [rule.id])
     }
     seenRuleRefs.add(ref)
     if (!rule.description.trim()) {
@@ -122,6 +133,19 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
           ? `${ref} is exercised by no use case — link it from chapter 3 ("rules exercised") or remove it.`
           : `${ref} is not linked from any use case — non-functional requirements may constrain the whole spec; consider stating where.`,
         [rule.id])
+    }
+  }
+
+  // --- base data model ↔ local data model (chapter 2) -------------------------
+  // The base data model is read-only context; a local entity must not redefine
+  // a base table — names become table names and would collide in the DBML/DDL
+  // export of the combined model.
+  const baseNames = baseEntityNames(doc)
+  for (const entity of doc.datamodel.entities) {
+    const name = entity.name.trim()
+    if (name && baseNames.has(name.toLowerCase())) {
+      push('error', 'base-dm-duplicate-name', 'datamodel',
+        `Entity "${name}" is already defined in the base data model (${doc.base?.dataModel?.title?.trim() || 'the base'}) — local entities must not redefine base tables.`, [entity.id])
     }
   }
 

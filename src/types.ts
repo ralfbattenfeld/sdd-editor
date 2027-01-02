@@ -262,6 +262,32 @@ export interface DataModel {
   relationships: DataModelRelationship[]
 }
 
+/**
+ * One embedded base definition — a shared foundation this business-part spec
+ * builds on. Big projects are made of several business parts with their own
+ * specs that run in the same app and leverage the same base data model / base
+ * functional rules; a spec embeds those as a read-only snapshot so the
+ * document stays a self-contained contract.
+ *
+ * The snapshot carries its **own version**, versioned independently of the
+ * other base layer and of the document itself — the two layers can be synced
+ * against different revisions of their sources. `version` is an opaque string
+ * (a date, semver, a git sha, a human label); the editor records, displays and
+ * compares it but never interprets it.
+ */
+export interface BaseLayer<T> {
+  /** BA-facing name of the base spec, e.g. "Platform core". */
+  title: string
+  /** Where the base lives (file / path / URL) — provenance, optional. */
+  source?: string
+  /** This layer's revision — independent of the other layer and the document. */
+  version: string
+  /** ISO date of the last sync from the source, optional. */
+  syncedAt?: string
+  /** The embedded base definitions (read-only in this document). */
+  content: T
+}
+
 export interface DocumentModel {
   title: string
   /** Chapter 1 — rich text (HTML). */
@@ -278,6 +304,16 @@ export interface DocumentModel {
   rules: FunctionalRule[]
   /** Chapter 7 — the independent Petri model (places, transitions, marking). */
   petri: PetriModel
+  /**
+   * Optional shared foundations — the base data model (chapter 2) and the
+   * base functional rules (chapter 6) this spec builds on. Each layer is an
+   * embedded, read-only snapshot with its own version and source; the two are
+   * independent and may come from different specs. Absent = a standalone spec.
+   */
+  base?: {
+    dataModel?: BaseLayer<DataModel>
+    rules?: BaseLayer<FunctionalRule[]>
+  }
 }
 
 /**

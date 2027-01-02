@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { START_ID } from './types'
 import type {
-  ChapterId, DataModel, DataModelAttribute, DataModelCardinality, DataModelEntity,
+  BaseLayer, ChapterId, DataModel, DataModelAttribute, DataModelCardinality, DataModelEntity,
   DataModelRelationship, DocumentModel, FunctionalRule, Issue, PetriModel, PetriPlace,
   PetriTransition, SeqFragment, SeqFragmentKind, SeqMessage, SeqParticipant, SequenceDiagram,
   SimLogEntry, SmState, SmTransition, StateMachine, UseCase,
@@ -247,6 +247,16 @@ export interface SddStore {
   autoLayoutDataModel(): void
   /** Replace the whole model — the "Import DBML / SQL…" path. */
   replaceDataModel(model: DataModel): void
+
+  // --- optional base foundations (embedded, read-only snapshots) ------------
+  /** Embed (or replace) the base data-model snapshot — chapter 2's foundation. */
+  setBaseDataModel(layer: BaseLayer<DataModel>): void
+  /** Embed (or replace) the base functional-rules snapshot — chapter 6's foundation. */
+  setBaseRules(layer: BaseLayer<FunctionalRule[]>): void
+  /** Remove the base data-model layer (the spec becomes standalone again). */
+  clearBaseDataModel(): void
+  /** Remove the base functional-rules layer. */
+  clearBaseRules(): void
 
   focusIssue(issue: Issue): void
   loadDoc(doc: DocumentModel): void
@@ -980,6 +990,33 @@ export const useSdd = create<SddStore>()((set, get) => {
         : model
       commit({ ...get().doc, datamodel: next })
       set({ selectedEntityId: null, selectedRelationshipId: null })
+    },
+
+    // --- optional base foundations (embedded, read-only snapshots) ------------
+    // The base layers are committed as-is — the caller (the "Set base…" flow)
+    // builds the whole layer, including its independent version and sync date.
+
+    setBaseDataModel: layer => {
+      const base = get().doc.base ?? {}
+      commit({ ...get().doc, base: { ...base, dataModel: layer } })
+    },
+
+    setBaseRules: layer => {
+      const base = get().doc.base ?? {}
+      commit({ ...get().doc, base: { ...base, rules: layer } })
+    },
+
+    // Clearing a layer keeps the other one; an empty `base` is removed entirely.
+    clearBaseDataModel: () => {
+      const base = get().doc.base
+      if (!base?.dataModel) return
+      commit({ ...get().doc, base: base.rules ? { rules: base.rules } : undefined })
+    },
+
+    clearBaseRules: () => {
+      const base = get().doc.base
+      if (!base?.rules) return
+      commit({ ...get().doc, base: base.dataModel ? { dataModel: base.dataModel } : undefined })
     },
 
     focusIssue: issue => {

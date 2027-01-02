@@ -79,6 +79,33 @@ function ensurePetri(doc: DocumentModel): DocumentModel {
 }
 
 /**
+ * The `base` section (embedded base data model / base functional rules) is
+ * optional and newer than most stored documents — older documents simply lack
+ * it and stay standalone specs. When present, a layer whose content is not a
+ * usable model / rule list is dropped so no chapter ever meets a half-built
+ * base; a `base` left empty is removed entirely.
+ */
+function ensureBase(doc: DocumentModel): DocumentModel {
+  const base = doc.base
+  if (!base || typeof base !== 'object') return doc
+
+  const dm = base.dataModel
+  const dmOk = !!dm && !!dm.content
+    && Array.isArray(dm.content.entities) && Array.isArray(dm.content.relationships)
+  const rules = base.rules
+  const rulesOk = !!rules && Array.isArray(rules.content)
+
+  if (dmOk && rulesOk) return doc
+  if (!dmOk && !rulesOk) {
+    delete doc.base
+  } else {
+    if (!dmOk) delete base.dataModel
+    if (!rulesOk) delete base.rules
+  }
+  return doc
+}
+
+/**
  * Migration of documents stored under the old v1 layout, where chapters 3
  * (use cases) and 6 (rules) were free-form HTML.
  *
@@ -102,7 +129,7 @@ export function migrateDocument(raw: unknown): DocumentModel | null {
     typeof doc.machine === 'object' &&
     Array.isArray((doc.machine as StateMachine).states)
   ) {
-    return ensureRelations(ensurePetri(ensureDataModel(ensureDiagrams(doc as unknown as DocumentModel))))
+    return ensureBase(ensureRelations(ensurePetri(ensureDataModel(ensureDiagrams(doc as unknown as DocumentModel)))))
   }
 
   // v1 shape: { title, chapters: { intro, usecases, rules }, machine }

@@ -112,6 +112,31 @@ describe('document store', () => {
     expect(useSdd.getState().doc.rules.length).toBe(before)
   })
 
+  it('embeds the base foundations with independent versions and persists them', () => {
+    const dm = { name: 'Platform (data)', entities: [], relationships: [] }
+    useSdd.getState().setBaseDataModel({ title: 'Platform core', version: 'dm-v3', content: dm })
+    useSdd.getState().setBaseRules({ title: 'Platform core', version: 'rules-v7', content: [] })
+
+    const base = useSdd.getState().doc.base
+    expect(base?.dataModel?.version).toBe('dm-v3')
+    expect(base?.rules?.version).toBe('rules-v7')
+    expect(base?.dataModel?.content).toEqual(dm)
+
+    // the layers survive a reload through localStorage
+    const raw = JSON.parse(localStorage.getItem('sdd-editor-prototype:v1') as string)
+    expect(raw.base.dataModel.version).toBe('dm-v3')
+    expect(raw.base.rules.version).toBe('rules-v7')
+
+    // clearing one layer keeps the other …
+    useSdd.getState().clearBaseDataModel()
+    expect(useSdd.getState().doc.base?.dataModel).toBeUndefined()
+    expect(useSdd.getState().doc.base?.rules?.version).toBe('rules-v7')
+
+    // … clearing the last one removes the whole `base` section
+    useSdd.getState().clearBaseRules()
+    expect(useSdd.getState().doc.base).toBeUndefined()
+  })
+
   it('restores an edited document from localStorage on reload', () => {
     useSdd.getState().updateUseCase(useSdd.getState().doc.useCases[0].id, { title: 'Edited title' })
     const raw = localStorage.getItem('sdd-editor-prototype:v1')
@@ -192,6 +217,44 @@ describe('migrateDocument', () => {
     expect(migrated!.rules[0].ref).toBe('BR-01')
     expect(migrated!.rules[0].description).toBe('An order is only created if all items are in stock.')
     expect(migrated!.rules[0].source).toBe('stakeholder decision')
+  })
+
+  it('drops a malformed base layer and keeps a usable one', () => {
+    const doc = {
+      title: 'T',
+      intro: '<p>i</p>',
+      useCases: [],
+      rules: [],
+      diagrams: [],
+      datamodel: { name: 'D', entities: [], relationships: [] },
+      machine: { name: 'M', states: [], transitions: [] },
+      petri: { name: 'P', places: [], transitions: [] },
+      base: {
+        dataModel: { title: 'Platform', version: 'v1', content: { name: 'D', entities: [], relationships: [] } },
+        rules: { title: 'Platform', version: 'v2' }, // malformed: no content
+      },
+    }
+    const migrated = migrateDocument(doc)
+    expect(migrated?.base?.dataModel?.version).toBe('v1') // usable layer kept
+    expect(migrated?.base?.rules).toBeUndefined() // malformed layer dropped
+  })
+
+  it('removes a base section whose layers are all malformed', () => {
+    const doc = {
+      title: 'T',
+      intro: '<p>i</p>',
+      useCases: [],
+      rules: [],
+      diagrams: [],
+      datamodel: { name: 'D', entities: [], relationships: [] },
+      machine: { name: 'M', states: [], transitions: [] },
+      petri: { name: 'P', places: [], transitions: [] },
+      base: {
+        dataModel: { title: 'P' }, // malformed: no content
+        rules: { title: 'P' }, // malformed: no content
+      },
+    }
+    expect(migrateDocument(doc)?.base).toBeUndefined()
   })
 
   it('returns null for garbage input', () => {
