@@ -255,6 +255,12 @@ export interface DataModelEnum {
   id: string
   name: string
   values: DataModelEnumValue[]
+  /**
+   * Position of the enum's box on the chapter-2 canvas. Optional: documents
+   * and parsed imports may carry none — the canvas then falls back to a
+   * deterministic grid slot, and dragging assigns an explicit one.
+   */
+  position?: { x: number; y: number }
 }
 
 /**

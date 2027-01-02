@@ -31,7 +31,8 @@ DBML-compatible, editor-structured (`name` travels as the `Model:` line).
   the *from* side is many). Optionality is not a flag: DBML v13 expresses it through the FK column's `not null`.
   A `many-to-many` is kept as it is logically; a physical design realizes it through a junction table.
 - `enums[]` (optional — documents predating first-class enums carry none): `id`, `name`, `values[]` (`id`, `name`,
-  `note`) — the fixed value sets columns may be typed with; an attribute's `type` names the enum (e.g. `order_status`).
+  `note`), optional `position` (canvas layout only, like an entity's) — the fixed value sets columns may be typed
+  with; an attribute's `type` names the enum (e.g. `order_status`).
   Travels as DBML `Enum` blocks; the SQL DDL hand-off carries `CREATE TYPE … AS ENUM`. There is no enum-level
   description (DBML has no syntax for one — only the values carry notes). Enum names must stay distinct from entity
   names: rule references resolve entity-first, so a collision would make the values unreachable (the checks enforce it).

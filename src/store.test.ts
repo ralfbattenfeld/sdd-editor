@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useSdd } from './store'
+import { dataModelEnumGridPos, useSdd } from './store'
 import { migrateDocument } from './migrate'
 
 describe('document store', () => {
@@ -136,6 +136,53 @@ describe('document store', () => {
     expect(useSdd.getState().doc.datamodel.enums!.at(-1)!.values).toHaveLength(1)
     useSdd.getState().removeEnum(enumId)
     expect(useSdd.getState().doc.datamodel.enums ?? []).toHaveLength(0)
+  })
+
+  it('places enums on the canvas grid, drags them and re-grids on auto layout', () => {
+    // a new enum arrives with a grid slot in the enum column …
+    useSdd.getState().addEnum()
+    expect(useSdd.getState().doc.datamodel.enums!.at(-1)!.position).toEqual(dataModelEnumGridPos(0))
+
+    // … the next one lands in the following slot
+    useSdd.getState().addEnum()
+    const secondId = useSdd.getState().doc.datamodel.enums!.at(-1)!.id
+    expect(useSdd.getState().doc.datamodel.enums!.at(-1)!.position).toEqual(dataModelEnumGridPos(1))
+
+    // dragging assigns an explicit position
+    useSdd.getState().setEnumPosition(secondId, { x: 420, y: 260 })
+    expect(useSdd.getState().doc.datamodel.enums!.find(e => e.id === secondId)!.position)
+      .toEqual({ x: 420, y: 260 })
+
+    // the auto layout re-grids all enums
+    useSdd.getState().autoLayoutDataModel()
+    expect(useSdd.getState().doc.datamodel.enums!.map(e => e.position)).toEqual([
+      dataModelEnumGridPos(0),
+      dataModelEnumGridPos(1),
+    ])
+  })
+
+  it('selects an enum exclusively — issue navigation lands on its box', () => {
+    useSdd.getState().addEnum()
+    const enumId = useSdd.getState().doc.datamodel.enums![0].id
+
+    // selecting an entity clears the enum, and vice versa
+    useSdd.getState().selectEntity(useSdd.getState().doc.datamodel.entities[0].id)
+    useSdd.getState().selectEnum(enumId)
+    expect(useSdd.getState().selectedEnumId).toBe(enumId)
+    expect(useSdd.getState().selectedEntityId).toBeNull()
+    useSdd.getState().selectEntity(useSdd.getState().doc.datamodel.entities[0].id)
+    expect(useSdd.getState().selectedEnumId).toBeNull()
+
+    // an enum issue (an unnamed value) navigates to the enum's box
+    useSdd.getState().updateEnumValue(enumId, useSdd.getState().doc.datamodel.enums![0].values[0].id, { name: '' })
+    const issue = useSdd.getState().issues.find(i => i.code === 'dm-enumval-no-name')
+    expect(issue).toBeDefined()
+    useSdd.getState().focusIssue(issue!)
+    expect(useSdd.getState().selectedEnumId).toBe(enumId)
+
+    // removing the selected enum clears the selection
+    useSdd.getState().removeEnum(enumId)
+    expect(useSdd.getState().selectedEnumId).toBeNull()
   })
 
   it('embeds the base foundations with independent versions and persists them', () => {

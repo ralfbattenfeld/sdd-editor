@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { fireEvent, render } from '@testing-library/react'
+import { act, fireEvent, render } from '@testing-library/react'
 import App from '../App'
 import { useSdd } from '../store'
 import { sampleDocument } from '../sample'
@@ -183,5 +183,58 @@ describe('Data Model workspace (chapter 2)', () => {
     fireEvent.click(button(container, '+ Enum'))
     expect(useSdd.getState().doc.datamodel.enums).toHaveLength(1)
     expect(useSdd.getState().doc.datamodel.enums![0].values).toHaveLength(1)
+  })
+
+  it('renders enums as violet boxes on the canvas — clicking one opens it in the inspector', () => {
+    const { container } = render(<App />)
+    openChapter2(container)
+    // the sample has no enums — add one through the toolbar
+    fireEvent.click(button(container, '+ Enum'))
+    const view = container.querySelector('.dm-view')
+    expect(view).not.toBeNull()
+    const enumBox = view!.querySelector('.dm-enum-node')
+    expect(enumBox).not.toBeNull()
+    expect(enumBox!.textContent).toContain('Enum 1')
+    expect(enumBox!.querySelector('.dm-enum-count')!.textContent).toBe('1')
+
+    // move to the Enums tab, then click the box — the inspector comes to the front
+    fireEvent.click(button(container, 'Enums'))
+    fireEvent.click(enumBox!)
+    expect(useSdd.getState().selectedEnumId).toBeTruthy()
+    const aside = container.querySelector('aside')!
+    expect(aside.textContent).toContain('Delete enum')
+
+    // the inspector edits the enum — the canvas box follows
+    const nameInput = aside.querySelector<HTMLInputElement>('input[aria-label="Enum name"]')!
+    fireEvent.change(nameInput, { target: { value: 'order_status' } })
+    expect(useSdd.getState().doc.datamodel.enums![0].name).toBe('order_status')
+    expect(view!.querySelector('.dm-enum-node')!.textContent).toContain('order_status')
+  })
+
+  it('collapses a long enum into "+n more values" on the canvas', () => {
+    const { container } = render(<App />)
+    openChapter2(container)
+    act(() => {
+      useSdd.getState().addEnum()
+      const enumId = useSdd.getState().doc.datamodel.enums![0].id
+      // six values in total — the box shows five rows and the collapse row
+      for (let i = 0; i < 5; i++) useSdd.getState().addEnumValue(enumId)
+    })
+    const box = container.querySelector('.dm-enum-node')!
+    expect(box.querySelectorAll('.dm-enum-node-value')).toHaveLength(5)
+    expect(box.querySelector('.dm-enum-node-more')!.textContent).toBe('+1 more value')
+  })
+
+  it('keeps the legend collapsed by default — the chip expands and collapses it', () => {
+    const { container } = render(<App />)
+    openChapter2(container)
+    // collapsed on load — the legend never covers a box
+    expect(container.querySelector('.dm-legend')).toBeNull()
+    const chip = container.querySelector<HTMLButtonElement>('.dm-legend-toggle')
+    expect(chip).not.toBeNull()
+    fireEvent.click(chip!)
+    expect(container.querySelector('.dm-legend')).not.toBeNull()
+    fireEvent.click(container.querySelector('.dm-legend-close')!)
+    expect(container.querySelector('.dm-legend')).toBeNull()
   })
 })

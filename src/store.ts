@@ -37,6 +37,15 @@ function dataModelGridPos(index: number): { x: number; y: number } {
   return { x: 60 + (index % 3) * 380, y: 60 + Math.floor(index / 3) * 320 }
 }
 
+/**
+ * Grid slot of an enum's box — enums stand in a column to the right of the
+ * entity grid (which ends at x ≈ 1072), so the two never overlap. Exported
+ * because the canvas places enums without a stored position the same way.
+ */
+export function dataModelEnumGridPos(index: number): { x: number; y: number } {
+  return { x: 1200 + (index % 2) * 280, y: 60 + Math.floor(index / 2) * 200 }
+}
+
 /** `Order Item` → `order_item` — the FK column naming convention. */
 function snakeCase(name: string): string {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
@@ -225,10 +234,12 @@ export interface SddStore {
   // --- chapter 2: the logical data model ------------------------------------
   selectedEntityId: string | null
   selectedRelationshipId: string | null
+  selectedEnumId: string | null
 
   setDatamodelName(name: string): void
   selectEntity(id: string | null): void
   selectRelationship(id: string | null): void
+  selectEnum(id: string | null): void
   addEntity(): void
   updateEntity(id: string, patch: Partial<Omit<DataModelEntity, 'id' | 'position' | 'attributes'>>): void
   removeEntity(id: string): void
@@ -252,6 +263,7 @@ export interface SddStore {
   addEnum(): void
   updateEnum(id: string, patch: Partial<Omit<DataModelEnum, 'id' | 'values'>>): void
   removeEnum(id: string): void
+  setEnumPosition(id: string, position: { x: number; y: number }): void
   addEnumValue(enumId: string): void
   updateEnumValue(enumId: string, valueId: string, patch: Partial<Omit<DataModelEnumValue, 'id'>>): void
   removeEnumValue(enumId: string, valueId: string): void
@@ -311,6 +323,7 @@ export const useSdd = create<SddStore>()((set, get) => {
     petriSim: IDLE_PETRI_SIM,
     selectedEntityId: null,
     selectedRelationshipId: null,
+    selectedEnumId: null,
     issues: validateDocument(initialDoc),
     focus: null,
     exportOpen: false,
@@ -832,11 +845,19 @@ export const useSdd = create<SddStore>()((set, get) => {
     selectEntity: id => set(s => ({
       selectedEntityId: id,
       selectedRelationshipId: id ? null : s.selectedRelationshipId,
+      selectedEnumId: id ? null : s.selectedEnumId,
     })),
 
     selectRelationship: id => set(s => ({
       selectedRelationshipId: id,
       selectedEntityId: id ? null : s.selectedEntityId,
+      selectedEnumId: id ? null : s.selectedEnumId,
+    })),
+
+    selectEnum: id => set(s => ({
+      selectedEnumId: id,
+      selectedEntityId: id ? null : s.selectedEntityId,
+      selectedRelationshipId: id ? null : s.selectedRelationshipId,
     })),
 
     addEntity: () => {
@@ -849,7 +870,7 @@ export const useSdd = create<SddStore>()((set, get) => {
         position: dataModelGridPos(index),
       }
       withDataModel(dm => ({ ...dm, entities: [...dm.entities, entity] }))
-      set({ selectedEntityId: entity.id, selectedRelationshipId: null })
+      set({ selectedEntityId: entity.id, selectedRelationshipId: null, selectedEnumId: null })
     },
 
     updateEntity: (id, patch) =>
@@ -956,7 +977,7 @@ export const useSdd = create<SddStore>()((set, get) => {
           : m.entities,
         relationships: [...m.relationships, relationship],
       }))
-      set({ selectedRelationshipId: relationship.id, selectedEntityId: null })
+      set({ selectedRelationshipId: relationship.id, selectedEntityId: null, selectedEnumId: null })
     },
 
     updateRelationship: (id, patch) =>
@@ -988,17 +1009,23 @@ export const useSdd = create<SddStore>()((set, get) => {
       withDataModel(dm => ({
         ...dm,
         entities: dm.entities.map((e, i) => ({ ...e, position: dataModelGridPos(i) })),
+        enums: dm.enums?.map((e, i) => ({ ...e, position: dataModelEnumGridPos(i) })),
       })),
 
     replaceDataModel: model => {
-      // Parsed files carry no positions — lay the entities out on the grid.
+      // Parsed files carry no positions — lay the entities (and enums) out on
+      // the grid; enums without a position keep the canvas' fallback slot.
       const unpositioned = model.entities.length > 0
         && model.entities.every(e => e.position.x === 0 && e.position.y === 0)
       const next = unpositioned
-        ? { ...model, entities: model.entities.map((e, i) => ({ ...e, position: dataModelGridPos(i) })) }
+        ? {
+            ...model,
+            entities: model.entities.map((e, i) => ({ ...e, position: dataModelGridPos(i) })),
+            enums: model.enums?.map((e, i) => ({ ...e, position: dataModelEnumGridPos(i) })),
+          }
         : model
       commit({ ...get().doc, datamodel: next })
-      set({ selectedEntityId: null, selectedRelationshipId: null })
+      set({ selectedEntityId: null, selectedRelationshipId: null, selectedEnumId: null })
     },
 
     // --- chapter 2: the enums ---------------------------------------------------
@@ -1013,6 +1040,7 @@ export const useSdd = create<SddStore>()((set, get) => {
         id: uid('enum'),
         name: `Enum ${index + 1}`,
         values: [{ id: uid('enumval'), name: 'Value 1', note: '' }],
+        position: dataModelEnumGridPos(index),
       }
       withDataModel(dm => ({ ...dm, enums: [...(dm.enums ?? []), enumDef] }))
     },
@@ -1023,8 +1051,16 @@ export const useSdd = create<SddStore>()((set, get) => {
         enums: (dm.enums ?? []).map(e => (e.id === id ? { ...e, ...patch } : e)),
       })),
 
-    removeEnum: id =>
-      withDataModel(dm => ({ ...dm, enums: (dm.enums ?? []).filter(e => e.id !== id) })),
+    removeEnum: id => {
+      withDataModel(dm => ({ ...dm, enums: (dm.enums ?? []).filter(e => e.id !== id) }))
+      set(s => ({ selectedEnumId: s.selectedEnumId === id ? null : s.selectedEnumId }))
+    },
+
+    setEnumPosition: (id, position) =>
+      withDataModel(dm => ({
+        ...dm,
+        enums: (dm.enums ?? []).map(e => (e.id === id ? { ...e, position } : e)),
+      })),
 
     addEnumValue: enumId =>
       withDataModel(dm => ({
@@ -1098,19 +1134,21 @@ export const useSdd = create<SddStore>()((set, get) => {
         if (placeId) set({ selectedPetriPlaceId: placeId, selectedPetriTransitionId: null })
         else if (transitionId) set({ selectedPetriTransitionId: transitionId, selectedPetriPlaceId: null })
       } else if (issue.chapter === 'datamodel' && (issue.targetIds?.length ?? 0) > 0) {
-        // Data-model issues target entity / attribute / relationship ids —
-        // an attribute selects its owning entity (the canvas colors the box).
+        // Data-model issues target entity / attribute / relationship / enum
+        // ids — an attribute selects its owning entity (the canvas colors the
+        // box); an enum selects its violet box.
         const dm = get().doc.datamodel
         const targetIds = issue.targetIds ?? []
         const entityId = targetIds.find(id => dm.entities.some(e => e.id === id))
         const relationshipId = targetIds.find(id => dm.relationships.some(r => r.id === id))
         const attrId = targetIds.find(id => dm.entities.some(e => e.attributes.some(a => a.id === id)))
-        if (entityId) set({ selectedEntityId: entityId, selectedRelationshipId: null })
-        else if (relationshipId) set({ selectedRelationshipId: relationshipId, selectedEntityId: null })
+        const enumId = targetIds.find(id => dm.enums?.some(e => e.id === id))
+        if (entityId) set({ selectedEntityId: entityId, selectedRelationshipId: null, selectedEnumId: null })
+        else if (relationshipId) set({ selectedRelationshipId: relationshipId, selectedEntityId: null, selectedEnumId: null })
         else if (attrId) {
           const owner = dm.entities.find(e => e.attributes.some(a => a.id === attrId))
-          if (owner) set({ selectedEntityId: owner.id, selectedRelationshipId: null })
-        }
+          if (owner) set({ selectedEntityId: owner.id, selectedRelationshipId: null, selectedEnumId: null })
+        } else if (enumId) set({ selectedEnumId: enumId, selectedEntityId: null, selectedRelationshipId: null })
       }
     },
 
@@ -1119,7 +1157,7 @@ export const useSdd = create<SddStore>()((set, get) => {
       set({
         selectedStateId: null, selectedTransitionId: null, focus: null,
         selectedPetriPlaceId: null, selectedPetriTransitionId: null, petriSim: IDLE_PETRI_SIM,
-        selectedEntityId: null, selectedRelationshipId: null,
+        selectedEntityId: null, selectedRelationshipId: null, selectedEnumId: null,
       })
     },
 
@@ -1130,7 +1168,7 @@ export const useSdd = create<SddStore>()((set, get) => {
       set({
         selectedStateId: null, selectedTransitionId: null, focus: null,
         selectedPetriPlaceId: null, selectedPetriTransitionId: null, petriSim: IDLE_PETRI_SIM,
-        selectedEntityId: null, selectedRelationshipId: null,
+        selectedEntityId: null, selectedRelationshipId: null, selectedEnumId: null,
       })
     },
   }

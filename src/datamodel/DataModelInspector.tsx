@@ -1,5 +1,6 @@
 import { useSdd } from '../store'
 import type { DataModelCardinality, DataModelAttribute } from '../types'
+import { EnumEditor } from './DataModelEnumsPanel'
 
 /**
  * The chapter-2 inspector: the structured editing surface of the data model.
@@ -212,17 +213,42 @@ function RelationshipInspector({ relationshipId }: { relationshipId: string }) {
   )
 }
 
+function EnumInspector({ enumId }: { enumId: string }) {
+  const enumDef = useSdd(s => s.doc.datamodel.enums?.find(e => e.id === enumId))
+  const removeEnum = useSdd(s => s.removeEnum)
+
+  if (!enumDef) return null
+  return (
+    <div className="dm-inspector-body">
+      <h3>
+        Enum
+        <button className="row-delete" title="Remove enum (rules referencing its values are flagged)" onClick={() => removeEnum(enumDef.id)}>
+          Delete enum
+        </button>
+      </h3>
+      <EnumEditor enumDef={enumDef} />
+      <p className="hint">
+        Referenced by rules as <code>{enumDef.name.trim() || 'enum_name'}.value</code> — and by columns typed{' '}
+        <code>{enumDef.name.trim() || 'enum_name'}</code>. The violet box on the canvas is this enum.
+      </p>
+    </div>
+  )
+}
+
 export function DataModelInspector() {
   const selectedEntityId = useSdd(s => s.selectedEntityId)
   const selectedRelationshipId = useSdd(s => s.selectedRelationshipId)
+  const selectedEnumId = useSdd(s => s.selectedEnumId)
 
   if (selectedEntityId) return <EntityInspector entityId={selectedEntityId} />
+  if (selectedEnumId) return <EnumInspector enumId={selectedEnumId} />
   if (selectedRelationshipId) return <RelationshipInspector relationshipId={selectedRelationshipId} />
   return (
     <div className="dm-inspector-body">
       <p className="hint">
-        Select an entity (a box on the canvas) or a relationship (an edge) to edit it — name, description,
-        columns with their DBML settings (pk, not null, unique, increment, default, note) and endpoints.
+        Select an entity (a box), an enum (a violet box) or a relationship (an edge) to edit it — name,
+        description, columns with their DBML settings (pk, not null, unique, increment, default, note) and
+        endpoints. Drag the canvas background to pan, scroll to zoom; drag boxes to move them.
       </p>
     </div>
   )

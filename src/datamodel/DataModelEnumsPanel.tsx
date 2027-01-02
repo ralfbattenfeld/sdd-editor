@@ -10,15 +10,19 @@ import type { DataModelEnum } from '../types'
  * blocks (and the DDL hand-off as native enum types).
  */
 
-function EnumCard({ enumDef }: { enumDef: DataModelEnum }) {
+/**
+ * The editing form of one enum — name, value rows (name + description), add
+ * and remove. Shared by the "Enums" tab's cards and the inspector (a violet
+ * box clicked on the canvas), so both surfaces edit identically.
+ */
+export function EnumEditor({ enumDef, onDelete }: { enumDef: DataModelEnum; onDelete?: () => void }) {
   const updateEnum = useSdd(s => s.updateEnum)
-  const removeEnum = useSdd(s => s.removeEnum)
   const addEnumValue = useSdd(s => s.addEnumValue)
   const updateEnumValue = useSdd(s => s.updateEnumValue)
   const removeEnumValue = useSdd(s => s.removeEnumValue)
 
   return (
-    <div className="dm-enum-card">
+    <>
       <div className="dm-attr-line">
         <input
           value={enumDef.name}
@@ -26,7 +30,9 @@ function EnumCard({ enumDef }: { enumDef: DataModelEnum }) {
           placeholder="enum name (e.g. order_status)"
           aria-label="Enum name"
         />
-        <button title="Remove enum (rules referencing its values are flagged)" onClick={() => removeEnum(enumDef.id)}>✕</button>
+        {onDelete && (
+          <button title="Remove enum (rules referencing its values are flagged)" onClick={onDelete}>✕</button>
+        )}
       </div>
       {enumDef.values.map(value => (
         <div className="dm-attr-line" key={value.id}>
@@ -46,6 +52,16 @@ function EnumCard({ enumDef }: { enumDef: DataModelEnum }) {
         </div>
       ))}
       <button className="add-row" onClick={() => addEnumValue(enumDef.id)}>+ Add value</button>
+    </>
+  )
+}
+
+function EnumCard({ enumDef }: { enumDef: DataModelEnum }) {
+  const removeEnum = useSdd(s => s.removeEnum)
+
+  return (
+    <div className="dm-enum-card">
+      <EnumEditor enumDef={enumDef} onDelete={() => removeEnum(enumDef.id)} />
       <p className="hint">
         Referenced by rules as <code>{enumDef.name.trim() || 'enum_name'}.value</code> — and by columns typed <code>{enumDef.name.trim() || 'enum_name'}</code>.
       </p>

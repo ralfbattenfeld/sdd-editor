@@ -59,6 +59,16 @@ export function DataModelWorkspace() {
   const hasBaseDataModel = useSdd(s => !!s.doc.base?.dataModel)
 
   const [panelTab, setPanelTab] = useState<PanelTab>('inspector')
+  const selectedEntityId = useSdd(s => s.selectedEntityId)
+  const selectedEnumId = useSdd(s => s.selectedEnumId)
+  const selectedRelationshipId = useSdd(s => s.selectedRelationshipId)
+
+  // Clicking a box or an edge on the canvas always brings the inspector to
+  // the front — the editing surface follows the selection, whatever tab the
+  // panel was on before.
+  useEffect(() => {
+    if (selectedEntityId || selectedEnumId || selectedRelationshipId) setPanelTab('inspector')
+  }, [selectedEntityId, selectedEnumId, selectedRelationshipId])
   const [panelHeight, setPanelHeight] = useState<number>(() =>
     readSaved(PANEL_HEIGHT_KEY, DEFAULT_HEIGHT, MIN_HEIGHT, MAX_HEIGHT))
   const [resizing, setResizing] = useState(false)

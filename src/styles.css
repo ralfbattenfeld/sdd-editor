@@ -106,10 +106,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
 /* ---------- state machine workspace ---------- */
 .sm-workspace { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .sm-toolbar {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 8px 12px; background: #fff; border-bottom: 1px solid #e2e8f0;
 }
-.machine-name { font-weight: 600; width: 280px; border-color: transparent; }
+.machine-name { font-weight: 600; width: 200px; border-color: transparent; }
 .machine-name:hover, .machine-name:focus { border-color: #cbd5e1; }
 .sm-tabs { display: flex; gap: 4px; }
 .sm-tabs button { border-radius: 999px; padding: 5px 12px; }
@@ -254,6 +254,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
 .react-flow__handle { background: #64748b; border: 2px solid #fff; width: 10px; height: 10px; }
 .edge-error path { stroke: #e5484d !important; }
 .edge-warning path { stroke: #f59e0b !important; }
+/* a clicked relationship stays visibly selected on the canvas */
+.react-flow__edge.selected .react-flow__edge-path { stroke: #1d4ed8; stroke-width: 2.5px; }
 
 /* ---------- panel below the canvas ---------- */
 .sm-side {
@@ -782,6 +784,44 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
   display: flex; flex-direction: column; gap: 5px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 .dm-legend .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* the collapsed legend is a small chip so it never covers a box on load */
+.dm-legend-toggle {
+  position: absolute; top: 10px; right: 10px; z-index: 5;
+  padding: 5px 14px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+  background: rgba(255, 255, 255, 0.95); color: #475569;
+  border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+.dm-legend-toggle:hover { background: #fff; color: #1d4ed8; border-color: #93c5fd; }
+.dm-legend-close {
+  position: absolute; top: 2px; right: 4px; padding: 2px 5px;
+  border: none; background: none; color: #94a3b8; font-size: 12px; line-height: 1;
+}
+.dm-legend-close:hover { color: #0f172a; }
+
+/* enum box on the canvas: violet, value list, "+n more" when long */
+.dm-enum-node {
+  width: 200px; background: #fff; border: 2px solid #7c3aed; border-radius: 8px;
+  cursor: pointer; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  font-size: 12px; color: #0f172a; overflow: hidden;
+}
+.dm-enum-node.sev-error { border-color: #e5484d; }
+.dm-enum-node.sev-warning { border-color: #f59e0b; }
+.dm-enum-node.selected { box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.3); }
+.dm-enum-node-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-weight: 700; padding: 7px 10px; background: #f5f3ff; border-bottom: 1px solid #e2e8f0;
+}
+.dm-enum-node-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-enum-count {
+  flex-shrink: 0; font-size: 10px; font-weight: 700; color: #6d28d9;
+  background: #ede9fe; border-radius: 999px; padding: 0 6px;
+}
+.dm-enum-node-value {
+  padding: 4px 10px; border-bottom: 1px solid #f1f5f9; color: #334155;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dm-enum-node-more { padding: 4px 10px; color: #64748b; font-style: italic; }
 
 /* inspector: entity + attribute + relationship forms */
 .dm-inspector-body label { display: block; font-size: 12px; color: #475569; margin-bottom: 10px; }
