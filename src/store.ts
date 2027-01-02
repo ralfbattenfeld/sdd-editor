@@ -2,9 +2,9 @@ import { create } from 'zustand'
 import { START_ID } from './types'
 import type {
   BaseLayer, ChapterId, DataModel, DataModelAttribute, DataModelCardinality, DataModelEntity,
-  DataModelRelationship, DocumentModel, FunctionalRule, Issue, PetriModel, PetriPlace,
-  PetriTransition, SeqFragment, SeqFragmentKind, SeqMessage, SeqParticipant, SequenceDiagram,
-  SimLogEntry, SmState, SmTransition, StateMachine, UseCase,
+  DataModelEnum, DataModelEnumValue, DataModelRelationship, DocumentModel, FunctionalRule, Issue,
+  PetriModel, PetriPlace, PetriTransition, SeqFragment, SeqFragmentKind, SeqMessage, SeqParticipant,
+  SequenceDiagram, SimLogEntry, SmState, SmTransition, StateMachine, UseCase,
 } from './types'
 import { emptyDataModel, isDocument, migrateDocument } from './migrate'
 import { sampleDocument } from './sample'
@@ -247,6 +247,14 @@ export interface SddStore {
   autoLayoutDataModel(): void
   /** Replace the whole model — the "Import DBML / SQL…" path. */
   replaceDataModel(model: DataModel): void
+
+  // --- chapter 2: the enums (first-class value sets) --------------------------
+  addEnum(): void
+  updateEnum(id: string, patch: Partial<Omit<DataModelEnum, 'id' | 'values'>>): void
+  removeEnum(id: string): void
+  addEnumValue(enumId: string): void
+  updateEnumValue(enumId: string, valueId: string, patch: Partial<Omit<DataModelEnumValue, 'id'>>): void
+  removeEnumValue(enumId: string, valueId: string): void
 
   // --- optional base foundations (embedded, read-only snapshots) ------------
   /** Embed (or replace) the base data-model snapshot — chapter 2's foundation. */
@@ -992,6 +1000,59 @@ export const useSdd = create<SddStore>()((set, get) => {
       commit({ ...get().doc, datamodel: next })
       set({ selectedEntityId: null, selectedRelationshipId: null })
     },
+
+    // --- chapter 2: the enums ---------------------------------------------------
+    // Enums carry no relationships of their own — an attribute references one
+    // through its `type`, and a rule references a value through its name.
+    // Removing an enum therefore leaves no dangling ids in the model; rules
+    // that referenced its values are flagged by the document check.
+
+    addEnum: () => {
+      const index = (get().doc.datamodel.enums ?? []).length
+      const enumDef: DataModelEnum = {
+        id: uid('enum'),
+        name: `Enum ${index + 1}`,
+        values: [{ id: uid('enumval'), name: 'Value 1', note: '' }],
+      }
+      withDataModel(dm => ({ ...dm, enums: [...(dm.enums ?? []), enumDef] }))
+    },
+
+    updateEnum: (id, patch) =>
+      withDataModel(dm => ({
+        ...dm,
+        enums: (dm.enums ?? []).map(e => (e.id === id ? { ...e, ...patch } : e)),
+      })),
+
+    removeEnum: id =>
+      withDataModel(dm => ({ ...dm, enums: (dm.enums ?? []).filter(e => e.id !== id) })),
+
+    addEnumValue: enumId =>
+      withDataModel(dm => ({
+        ...dm,
+        enums: (dm.enums ?? []).map(e => {
+          if (e.id !== enumId) return e
+          const value: DataModelEnumValue = { id: uid('enumval'), name: `Value ${e.values.length + 1}`, note: '' }
+          return { ...e, values: [...e.values, value] }
+        }),
+      })),
+
+    updateEnumValue: (enumId, valueId, patch) =>
+      withDataModel(dm => ({
+        ...dm,
+        enums: (dm.enums ?? []).map(e => (
+          e.id === enumId
+            ? { ...e, values: e.values.map(v => (v.id === valueId ? { ...v, ...patch } : v)) }
+            : e
+        )),
+      })),
+
+    removeEnumValue: (enumId, valueId) =>
+      withDataModel(dm => ({
+        ...dm,
+        enums: (dm.enums ?? []).map(e => (
+          e.id === enumId ? { ...e, values: e.values.filter(v => v.id !== valueId) } : e
+        )),
+      })),
 
     // --- optional base foundations (embedded, read-only snapshots) ------------
     // The base layers are committed as-is — the caller (the "Set base…" flow)

@@ -193,6 +193,79 @@ describe('SQL DDL hand-off', () => {
   })
 })
 
+describe('enums — first-class value sets', () => {
+  const MODEL_WITH_ENUMS: DataModel = {
+    name: 'Order lifecycle (data)',
+    entities: [
+      entity('ent-01', 'order', [
+        attr('attr-01', 'id', { pk: true }),
+        attr('attr-02', 'status', { type: 'order_status', notNull: true }),
+      ]),
+    ],
+    relationships: [],
+    enums: [
+      {
+        id: 'enum-01',
+        name: 'order_status',
+        values: [
+          { id: 'enumval-01', name: 'new', note: '' },
+          { id: 'enumval-02', name: 'paid', note: "the customer's payment" },
+          { id: 'enumval-03', name: 'cancelled', note: '' },
+        ],
+      },
+    ],
+  }
+
+  it('writes Enum blocks — before the tables, value notes included', () => {
+    const dbml = toDbml(MODEL_WITH_ENUMS)
+    expect(dbml).toContain('Enum order_status {')
+    expect(dbml).toContain('new')
+    expect(dbml).toContain("paid [note: 'the customer\\'s payment']")
+    expect(dbml.indexOf('Enum order_status')).toBeLessThan(dbml.indexOf('Table order'))
+  })
+
+  it('round-trips the enums deep-equal (sequential enum-NN / enumval-NN ids)', () => {
+    const result = parseDbml(toDbml(MODEL_WITH_ENUMS))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.model.enums).toEqual(MODEL_WITH_ENUMS.enums)
+    // a second generation is stable too
+    expect(toDbml(result.model)).toBe(toDbml(MODEL_WITH_ENUMS))
+  })
+
+  it('keeps the enums key absent for a model without enums', () => {
+    const result = parseDbml(toDbml(MODEL))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.model.enums).toBeUndefined()
+  })
+
+  it('imports enums from SQL DDL (CREATE TYPE … AS ENUM)', () => {
+    const result = importSqlDdl(
+      "CREATE TYPE order_status AS ENUM ('new', 'paid');\nCREATE TABLE \"order\" (id INT, status order_status);",
+      'postgres',
+    )
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.model.enums?.[0].name).toBe('order_status')
+    expect(result.model.enums?.[0].values.map(v => v.name)).toEqual(['new', 'paid'])
+    expect(result.model.entities[0].attributes.find(a => a.name === 'status')?.type).toBe('order_status')
+  })
+
+  it('exports enums to SQL DDL — CREATE TYPE for PostgreSQL, inline ENUM for MySQL', () => {
+    const pg = exportSqlDdl(toDbml(MODEL_WITH_ENUMS), 'postgres')
+    expect(pg.ok).toBe(true)
+    if (!pg.ok) return
+    expect(pg.sql).toContain('CREATE TYPE "order_status" AS ENUM')
+    expect(pg.sql).toContain('"status" order_status')
+
+    const my = exportSqlDdl(toDbml(MODEL_WITH_ENUMS), 'mysql')
+    expect(my.ok).toBe(true)
+    if (!my.ok) return
+    expect(my.sql).toContain("ENUM ('new', 'paid', 'cancelled')")
+  })
+})
+
 describe('filenames', () => {
   it('slugifies the model name', () => {
     expect(dbmlFilename(MODEL, 'doc')).toBe('order-lifecycle-data-datamodel.dbml')

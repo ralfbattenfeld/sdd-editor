@@ -1,5 +1,5 @@
 import { Parser, exporter, importer } from '@dbml/core'
-import type { DataModel, DataModelCardinality, DataModelEntity, DataModelRelationship } from './types'
+import type { DataModel, DataModelCardinality, DataModelEntity, DataModelEnum, DataModelRelationship } from './types'
 
 /**
  * DBML interchange layer for the chapter-2 data model.
@@ -16,6 +16,8 @@ import type { DataModel, DataModelCardinality, DataModelEntity, DataModelRelatio
  *   entity        → Table (note → table note)
  *   attribute     → column with the settings pk / not null / unique /
  *                   increment / default / note
+ *   enum          → `Enum` block (value notes travel as value notes); an
+ *                   attribute whose `type` names the enum references it
  *   relationship  → `Ref: from.fromAttr <op> to.toAttr` with op
  *                   many-to-one `>`, one-to-many `<`, one-to-one `-`,
  *                   many-to-many `<>`
@@ -24,14 +26,15 @@ import type { DataModel, DataModelCardinality, DataModelEntity, DataModelRelatio
  * normalizes into pk indexes — back into the attribute flags, and converts
  * single-column unique indexes into the `unique` flag. SQL DDL is converted
  * to DBML first (`importer.import`), so an existing CREATE TABLE script
- * bootstraps a model; `exporter.export` turns the model back into DDL for
- * the developers (PostgreSQL / MySQL / MSSQL / Oracle).
+ * bootstraps a model — `CREATE TYPE … AS ENUM` becomes an `Enum` block, and
+ * the DDL export turns enums back into native types. `exporter.export` turns
+ * the model into DDL for the developers (PostgreSQL / MySQL / MSSQL / Oracle).
  *
- * What deliberately does *not* travel (v1): enum definitions (type references
- * stay strings), named / composite / non-unique indexes and schemas (physical
- * detail — the model is flat and logical), relationship descriptions (DBML
- * v13 has no ref-note syntax), and `?` optionality markers (not supported by
- * @dbml/core v13 — optionality lives in the column's not-null).
+ * What deliberately does *not* travel (v1): named / composite / non-unique
+ * indexes and schemas (physical detail — the model is flat and logical),
+ * relationship descriptions (DBML v13 has no ref-note syntax), and `?`
+ * optionality markers (not supported by @dbml/core v13 — optionality lives in
+ * the column's not-null).
  */
 
 /** SQL dialects for the DDL hand-off (the import side accepts the same set). */
@@ -103,6 +106,22 @@ export function toDbml(model: DataModel): string {
   const blocks: string[] = []
   const entityName = new Map<string, string>()
   const attrName = new Map<string, string>()
+
+  // Enums first — they are the types the columns reference (the @dbml
+  // exporter writes them before the tables too). DBML has no enum-level
+  // note; only the values carry notes.
+  const enums = model.enums ?? []
+  enums.forEach((enumDef, i) => {
+    const name = enumDef.name.trim() || `enum_${i + 1}`
+    const lines: string[] = [`Enum ${ident(name)} {`]
+    enumDef.values.forEach((value, j) => {
+      const valueName = value.name.trim() || `value_${j + 1}`
+      const suffix = value.note.trim() ? ` [note: ${noteLiteral(value.note)}]` : ''
+      lines.push(`  ${ident(valueName)}${suffix}`)
+    })
+    lines.push('}')
+    blocks.push(lines.join('\n'))
+  })
 
   model.entities.forEach((entity, i) => {
     const name = entity.name.trim() || `entity_${i + 1}`
@@ -179,8 +198,9 @@ function cardinalityOf(left: string, right: string): DataModelCardinality {
 
 /**
  * Parse DBML into the data model. Ids follow the sequential `ent-NN` /
- * `attr-NN` / `rel-NN` scheme (document order) — the same one the sample and
- * the document exporter use — so export → import stays deep-equal.
+ * `attr-NN` / `rel-NN` / `enum-NN` / `enumval-NN` scheme (document order) —
+ * the same one the sample and the document exporter use — so export → import
+ * stays deep-equal.
  */
 export function parseDbml(text: string): DbmlResult {
   let database
@@ -193,11 +213,28 @@ export function parseDbml(text: string): DbmlResult {
   const exported = database.export()
   const entities: DataModelEntity[] = []
   const relationships: DataModelRelationship[] = []
+  const enums: DataModelEnum[] = []
   const entityIdByTable = new Map<string, string>()
   const attrIdByField = new Map<string, string>()
   let attrCount = 0
+  let enumValCount = 0
 
   for (const schema of exported.schemas) {
+    // Enum definitions — the fixed value sets columns may be typed with.
+    for (const enumDef of schema.enums ?? []) {
+      enums.push({
+        id: `enum-${String(enums.length + 1).padStart(2, '0')}`,
+        name: enumDef.name,
+        values: (enumDef.values ?? []).map(value => {
+          enumValCount += 1
+          return {
+            id: `enumval-${String(enumValCount).padStart(2, '0')}`,
+            name: value.name,
+            note: value.note ?? '',
+          }
+        }),
+      })
+    }
     for (const table of schema.tables) {
       // Composite primary keys arrive as pk indexes — fold them back into
       // the attribute flags; single-column unique indexes set `unique`.
@@ -263,7 +300,11 @@ export function parseDbml(text: string): DbmlResult {
   // The Project block's name when the file carries one (v13 has no syntax for
   // relationship notes, so the ref's runtime `note` stays unread).
   const name = typeof database.name === 'string' ? database.name.trim() : ''
-  return { ok: true, model: { name, entities, relationships } }
+  // `enums` stays absent when the file has none — a model without enums
+  // round-trips to a model without the key, and exported JSON stays clean.
+  const model: DataModel = { name, entities, relationships }
+  if (enums.length > 0) model.enums = enums
+  return { ok: true, model }
 }
 
 /**

@@ -174,6 +174,10 @@ export function severityByTarget(issues: Issue[]): { states: Map<string, Severit
  *    entity, and a type; entities should have a primary key;
  *  - relationships connect real entities and attributes, and are not
  *    self-loops on one column (the DBML parser would reject those);
+ *  - enums have a name (unique, case-insensitive), their values have names
+ *    (unique within the enum), and an enum should carry at least one value;
+ *    an enum must not share its name with an entity — rule references resolve
+ *    entity-first, so a collision would make the enum's values unreachable;
  *  - review notes (info): many-to-many relationships (a physical design
  *    realizes them through a junction table) and entities that no
  *    relationship touches.
@@ -186,7 +190,7 @@ export function validateDataModel(dm: DataModel): Issue[] {
   const push = (severity: IssueSeverity, code: string, message: string, targetIds: string[] = []) =>
     issues.push({ id: `dm-${code}-${n++}`, severity, code: `dm-${code}`, message, chapter: 'datamodel', stateIds: [], transitionIds: [], targetIds })
 
-  const { entities, relationships } = dm
+  const { entities, relationships, enums = [] } = dm
 
   // --- entities -------------------------------------------------------------
   const seenNames = new Map<string, string[]>() // lowercase name → entity ids
@@ -272,6 +276,57 @@ export function validateDataModel(dm: DataModel): Issue[] {
       push('info', 'entity-orphan',
         `Entity "${entity.name.trim() || entity.id}" is not connected to any other entity — check whether a relationship is missing.`,
         [entity.id])
+    }
+  }
+
+  // --- enums --------------------------------------------------------------------
+  const seenEnumNames = new Map<string, string[]>() // lowercase name → enum ids
+  for (const enumDef of enums) {
+    const name = enumDef.name.trim()
+    if (!name) {
+      push('error', 'enum-no-name',
+        'An enum without a name cannot become an `Enum` block in the DBML export — name it.', [enumDef.id])
+    } else {
+      seenEnumNames.set(name.toLowerCase(), [...(seenEnumNames.get(name.toLowerCase()) ?? []), enumDef.id])
+    }
+    if (enumDef.values.length === 0) {
+      push('warning', 'enum-no-values',
+        `Enum "${name || enumDef.id}" has no values — a value set with no values restricts nothing.`, [enumDef.id])
+    }
+    const valueNames = new Map<string, number>()
+    for (const value of enumDef.values) {
+      const valueName = value.name.trim()
+      if (!valueName) {
+        push('error', 'enumval-no-name', `A value of enum "${name || enumDef.id}" has no name.`, [value.id, enumDef.id])
+      } else {
+        valueNames.set(valueName.toLowerCase(), (valueNames.get(valueName.toLowerCase()) ?? 0) + 1)
+      }
+    }
+    for (const [valueName, count] of valueNames) {
+      if (count > 1) {
+        const matching = enumDef.values.filter(v => v.name.trim().toLowerCase() === valueName)
+        push('error', 'enumval-duplicate',
+          `Enum "${name}" has ${count} values named "${matching[0]?.name.trim() ?? valueName}" — value names must be unique within an enum.`,
+          [...matching.map(v => v.id), enumDef.id])
+      }
+    }
+  }
+  for (const [, ids] of seenEnumNames) {
+    if (ids.length > 1) {
+      push('error', 'enum-duplicate',
+        `Duplicate enum name "${enums.find(e => e.id === ids[0])?.name.trim()}" (${ids.length} enums share it) — names become enum type names and must be unique.`,
+        [...ids])
+    }
+  }
+  // Entity and enum names share one namespace in rule references (`X.Y`
+  // resolves entity-first) — a collision would make the enum unreachable.
+  const entityNames = new Set(entities.map(e => e.name.trim().toLowerCase()).filter(Boolean))
+  for (const enumDef of enums) {
+    const name = enumDef.name.trim()
+    if (name && entityNames.has(name.toLowerCase())) {
+      push('error', 'enum-name-collision',
+        `Enum "${name}" has the same name as an entity — rule references resolve entity-first, so the enum's values would be unreachable. Rename one of them.`,
+        [enumDef.id])
     }
   }
 

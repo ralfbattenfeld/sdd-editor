@@ -300,6 +300,53 @@ describe('functional rules → data model references', () => {
     d.rules[0].dataModelRefs = ['', '  ']
     expect(validateCrossReferences(d).some(i => i.code === 'rule-unknown-entity' || i.code === 'rule-unknown-attribute')).toBe(false)
   })
+
+  it('accepts references to enum values', () => {
+    const d = doc()
+    d.datamodel.enums = [{
+      id: 'enum-01', name: 'order_status',
+      values: [{ id: 'ev-01', name: 'paid', note: '' }],
+    }]
+    d.rules[0].dataModelRefs = ['order_status.paid']
+    expect(validateCrossReferences(d).some(i => i.code.startsWith('rule-unknown'))).toBe(false)
+  })
+
+  it('flags an enum value the enum does not have', () => {
+    const d = doc()
+    d.datamodel.enums = [{
+      id: 'enum-01', name: 'order_status',
+      values: [{ id: 'ev-01', name: 'paid', note: '' }],
+    }]
+    d.rules[0].dataModelRefs = ['order_status.shipped']
+    const issue = validateCrossReferences(d).find(i => i.code === 'rule-unknown-enum-value')
+    expect(issue?.severity).toBe('error')
+    expect(issue?.message).toContain('order_status')
+    expect(issue?.message).toContain('shipped')
+    expect(issue?.targetIds).toEqual([d.rules[0].id])
+  })
+
+  it('flags an enum-value reference whose enum does not exist', () => {
+    const d = doc()
+    d.rules[0].dataModelRefs = ['no_such_enum.paid']
+    expect(validateCrossReferences(d).some(i => i.code === 'rule-unknown-entity')).toBe(true)
+  })
+
+  it('resolves enum values against the base data model', () => {
+    const d = doc()
+    d.base = {
+      dataModel: {
+        title: 'Platform', version: 'v1',
+        content: {
+          name: 'P',
+          entities: [],
+          relationships: [],
+          enums: [{ id: 'be', name: 'platform_role', values: [{ id: 'bv', name: 'admin', note: '' }] }],
+        },
+      },
+    }
+    d.rules[0].dataModelRefs = ['platform_role.admin']
+    expect(validateCrossReferences(d).some(i => i.code.startsWith('rule-unknown'))).toBe(false)
+  })
 })
 
 describe('base foundations (optional embedded layers)', () => {
@@ -359,6 +406,24 @@ describe('base foundations (optional embedded layers)', () => {
     expect(dup?.severity).toBe('error')
     expect(dup?.message).toContain('Platform_User')
     expect(dup?.chapter).toBe('datamodel')
+  })
+
+  it('flags a local enum that collides with a base table (references resolve entity-first)', () => {
+    const d = withBase()
+    d.datamodel.enums = [{ id: 'local-enum', name: 'platform_user', values: [{ id: 'lv', name: 'active', note: '' }] }]
+    const collision = validateCrossReferences(d).find(i => i.code === 'base-enum-name-collision')
+    expect(collision?.severity).toBe('error')
+    expect(collision?.message).toContain('platform_user')
+    expect(collision?.targetIds).toEqual(['local-enum'])
+  })
+
+  it('flags a local entity that collides with a base enum', () => {
+    const d = withBase()
+    d.base!.dataModel!.content.enums = [{ id: 'base-enum', name: 'platform_user', values: [{ id: 'bv', name: 'active', note: '' }] }]
+    d.datamodel.entities.push({ id: 'local-ent', name: 'Platform_User', note: '', attributes: [], position: { x: 0, y: 0 } })
+    const collisions = validateCrossReferences(d).filter(i => i.code === 'base-enum-name-collision')
+    // the entity-vs-base-enum collision fires (the entity-vs-base-table one is its own check)
+    expect(collisions.some(i => i.targetIds?.includes('local-ent'))).toBe(true)
   })
 
   it('leaves a document without a base untouched', () => {

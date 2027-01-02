@@ -10,6 +10,7 @@ import { DataModelInspector } from './DataModelInspector'
 import { DataModelSourcePanel } from './DataModelSourcePanel'
 import { DataModelIssuesPanel } from './DataModelIssuesPanel'
 import { DataModelBasePanel } from './DataModelBasePanel'
+import { DataModelEnumsPanel } from './DataModelEnumsPanel'
 
 const PANEL_HEIGHT_KEY = 'sdd-editor-prototype:datamodel-side-height'
 const MIN_HEIGHT = 160
@@ -25,7 +26,7 @@ function readSaved(key: string, fallback: number, min: number, max: number): num
   return saved >= min && saved <= max ? saved : fallback
 }
 
-type PanelTab = 'inspector' | 'source' | 'issues' | 'base'
+type PanelTab = 'inspector' | 'enums' | 'source' | 'issues' | 'base'
 
 /** Does this content look like SQL DDL rather than DBML? */
 function looksLikeSql(text: string, filename: string): boolean {
@@ -35,8 +36,9 @@ function looksLikeSql(text: string, filename: string): boolean {
 
 /**
  * Chapter 2 workspace: the logical data model — entities (tables) with their
- * attributes and relationships, edited structurally on a canvas and in the
- * inspector below. DBML is the interchange format, not the editing surface:
+ * attributes and relationships, plus the enums whose values columns may be
+ * restricted to, edited structurally on a canvas and in the panels below.
+ * DBML is the interchange format, not the editing surface:
  * the "DBML" tab shows the generated source (and its Kroki rendering), the
  * toolbar imports `.dbml` / SQL DDL files and exports both formats (the SQL
  * DDL is the hand-off to the developers, in the selected dialect).
@@ -50,6 +52,7 @@ export function DataModelWorkspace() {
   const issues = useSdd(s => s.issues)
   const setDatamodelName = useSdd(s => s.setDatamodelName)
   const addEntity = useSdd(s => s.addEntity)
+  const addEnum = useSdd(s => s.addEnum)
   const addRelationship = useSdd(s => s.addRelationship)
   const autoLayoutDataModel = useSdd(s => s.autoLayoutDataModel)
   const replaceDataModel = useSdd(s => s.replaceDataModel)
@@ -180,6 +183,7 @@ export function DataModelWorkspace() {
           aria-label="Data model name"
         />
         <button onClick={addEntity} title="Add an entity — a table of the logical model">+ Entity</button>
+        <button onClick={addEnum} title="Add an enum — a fixed set of values a column's type can be restricted to">+ Enum</button>
         <button
           onClick={() => addRelationship()}
           disabled={datamodel.entities.length < 2}
@@ -194,6 +198,15 @@ export function DataModelWorkspace() {
         <div className="sm-tabs" role="tablist" aria-label="Chapter 2 panel">
           <button role="tab" aria-selected={panelTab === 'inspector'} className={panelTab === 'inspector' ? 'active' : ''} onClick={() => setPanelTab('inspector')}>
             Inspector
+          </button>
+          <button
+            role="tab"
+            aria-selected={panelTab === 'enums'}
+            className={panelTab === 'enums' ? 'active' : ''}
+            onClick={() => setPanelTab('enums')}
+            title="The enums whose values columns may be restricted to — rules reference single values"
+          >
+            Enums
           </button>
           <button role="tab" aria-selected={panelTab === 'source'} className={panelTab === 'source' ? 'active' : ''} onClick={() => setPanelTab('source')}>
             DBML
@@ -263,6 +276,7 @@ export function DataModelWorkspace() {
         />
         <aside className="sm-side">
           {panelTab === 'inspector' && <DataModelInspector />}
+          {panelTab === 'enums' && <DataModelEnumsPanel />}
           {panelTab === 'source' && <DataModelSourcePanel />}
           {panelTab === 'issues' && <DataModelIssuesPanel />}
           {panelTab === 'base' && <DataModelBasePanel />}

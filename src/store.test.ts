@@ -112,6 +112,32 @@ describe('document store', () => {
     expect(useSdd.getState().doc.rules.length).toBe(before)
   })
 
+  it('maintains the enums with their values', () => {
+    // a fresh enum arrives with one starter value
+    useSdd.getState().addEnum()
+    const enumId = useSdd.getState().doc.datamodel.enums!.at(-1)!.id
+    const added = useSdd.getState().doc.datamodel.enums!.at(-1)!
+    expect(added.name).toBe('Enum 1')
+    expect(added.values).toHaveLength(1)
+
+    useSdd.getState().updateEnum(enumId, { name: 'order_status' })
+    useSdd.getState().addEnumValue(enumId)
+    useSdd.getState().updateEnumValue(enumId, added.values[0].id, { name: 'new' })
+    const second = useSdd.getState().doc.datamodel.enums!.at(-1)!.values[1]
+    useSdd.getState().updateEnumValue(enumId, second.id, { name: 'paid', note: 'Payment received' })
+
+    const edited = useSdd.getState().doc.datamodel.enums!.at(-1)!
+    expect(edited.name).toBe('order_status')
+    expect(edited.values.map(v => v.name)).toEqual(['new', 'paid'])
+    expect(edited.values[1].note).toBe('Payment received')
+
+    // removing a value keeps the enum; removing the enum removes it whole
+    useSdd.getState().removeEnumValue(enumId, second.id)
+    expect(useSdd.getState().doc.datamodel.enums!.at(-1)!.values).toHaveLength(1)
+    useSdd.getState().removeEnum(enumId)
+    expect(useSdd.getState().doc.datamodel.enums ?? []).toHaveLength(0)
+  })
+
   it('embeds the base foundations with independent versions and persists them', () => {
     const dm = { name: 'Platform (data)', entities: [], relationships: [] }
     useSdd.getState().setBaseDataModel({ title: 'Platform core', version: 'dm-v3', content: dm })

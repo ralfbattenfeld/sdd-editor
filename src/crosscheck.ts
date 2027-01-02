@@ -1,6 +1,6 @@
 import { validateDataModel, validateMachine } from './validation'
 import { analyzePetri } from './petrianalysis'
-import { allRuleRefs, baseEntityNames, baseRuleRefs, resolveDataModelRef } from './base'
+import { allRuleRefs, baseEntityNames, baseEnumNames, baseRuleRefs, resolveDataModelRef } from './base'
 import type { DocumentModel, Issue, IssueSeverity, UseCase } from './types'
 
 /**
@@ -20,10 +20,11 @@ import type { DocumentModel, Issue, IssueSeverity, UseCase } from './types'
  *    at least one use case (other prefixes, e.g. NFR-, are review notes); a
  *    local rule must not reuse a reference the base rules already define;
  *  - functional rules → data model: every `dataModelRefs` entry resolves to a
- *    real table (`order`) or column (`order.status`) in chapter 2 or the base
- *    data model;
+ *    real table (`order`), column (`order.status`) or enum value
+ *    (`order_status.paid`) in chapter 2 or the base data model;
  *  - base foundations: a local data-model entity must not redefine a table the
- *    base data model already defines (the base layers are read-only context);
+ *    base data model already defines, and entity / enum names must not collide
+ *    across the boundary (the base layers are read-only context);
  *  - state machine: every transition's *Use case* column names a real UC
  *    (the link is focusable on the canvas);
  *  - sequence diagrams: every diagram's use-case link names a real UC, the
@@ -140,22 +141,26 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
   }
 
   // --- functional rules → data model (chapter 6 references into chapter 2) ----
-  // A rule may constrain a table (`order`) or a column (`order.status`); each
-  // reference must resolve against the effective data model — the local chapter
-  // 2 ∪ the base data model — so a rule can never point at something that does
-  // not exist.
+  // A rule may constrain a table (`order`), a column (`order.status`) or an
+  // enum value (`order_status.paid`); each reference must resolve against the
+  // effective data model — the local chapter 2 ∪ the base data model — so a
+  // rule can never point at something that does not exist.
   for (const rule of rules) {
     for (const ref of rule.dataModelRefs ?? []) {
       const clean = ref.trim()
       if (!clean) continue
       const resolution = resolveDataModelRef(doc, clean)
-      if (!resolution.ok) {
-        push('error', resolution.reason === 'unknown-attribute' ? 'rule-unknown-attribute' : 'rule-unknown-entity', 'rules',
-          resolution.reason === 'unknown-attribute'
-            ? `Rule ${rule.ref} constrains "${clean}" — the data model (chapter 2) has no such column.`
-            : `Rule ${rule.ref} constrains "${clean}" — the data model (chapter 2) has no such table.`,
-          [rule.id])
-      }
+      if (resolution.ok) continue
+      const dot = clean.indexOf('.')
+      const code = resolution.reason === 'unknown-attribute' ? 'rule-unknown-attribute'
+        : resolution.reason === 'unknown-enum-value' ? 'rule-unknown-enum-value'
+          : 'rule-unknown-entity'
+      const message = resolution.reason === 'unknown-attribute'
+        ? `Rule ${rule.ref} constrains "${clean}" — the data model (chapter 2) has no such column.`
+        : resolution.reason === 'unknown-enum-value'
+          ? `Rule ${rule.ref} constrains "${clean}" — enum "${clean.slice(0, dot)}" has no value "${clean.slice(dot + 1).trim()}".`
+          : `Rule ${rule.ref} constrains "${clean}" — the data model (chapter 2) has no such table or enum.`
+      push('error', code, 'rules', message, [rule.id])
     }
   }
 
@@ -169,6 +174,27 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
     if (name && baseNames.has(name.toLowerCase())) {
       push('error', 'base-dm-duplicate-name', 'datamodel',
         `Entity "${name}" is already defined in the base data model (${doc.base?.dataModel?.title?.trim() || 'the base'}) — local entities must not redefine base tables.`, [entity.id])
+    }
+  }
+
+  // Entity and enum names share one namespace in rule references (they resolve
+  // entity-first) — a local name colliding with a base name of the other kind
+  // would make references ambiguous, just like a local entity/enum collision.
+  const baseEnums = baseEnumNames(doc)
+  for (const enumDef of doc.datamodel.enums ?? []) {
+    const name = enumDef.name.trim()
+    if (name && baseNames.has(name.toLowerCase())) {
+      push('error', 'base-enum-name-collision', 'datamodel',
+        `Enum "${name}" has the same name as a table in the base data model (${doc.base?.dataModel?.title?.trim() || 'the base'}) — rule references resolve entity-first, so rename one of them.`,
+        [enumDef.id])
+    }
+  }
+  for (const entity of doc.datamodel.entities) {
+    const name = entity.name.trim()
+    if (name && baseEnums.has(name.toLowerCase())) {
+      push('error', 'base-enum-name-collision', 'datamodel',
+        `Entity "${name}" has the same name as an enum in the base data model (${doc.base?.dataModel?.title?.trim() || 'the base'}) — rule references resolve entity-first, so rename one of them.`,
+        [entity.id])
     }
   }
 

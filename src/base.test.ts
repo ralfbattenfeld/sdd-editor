@@ -84,3 +84,65 @@ describe('resolveDataModelRef — rule references into the data model', () => {
     expect(resolveDataModelRef(d, 'platform_user.email')).toEqual({ ok: true, kind: 'attribute' })
   })
 })
+
+describe('resolveDataModelRef — enum values', () => {
+  /** The document with a local enum `order_status` (new / paid / cancelled). */
+  function withEnum(): DocumentModel {
+    const d = doc()
+    d.datamodel.enums = [{
+      id: 'enum-01',
+      name: 'order_status',
+      values: [
+        { id: 'enumval-01', name: 'new', note: '' },
+        { id: 'enumval-02', name: 'paid', note: '' },
+        { id: 'enumval-03', name: 'cancelled', note: '' },
+      ],
+    }]
+    return d
+  }
+
+  it('resolves an enum value reference', () => {
+    const d = withEnum()
+    expect(resolveDataModelRef(d, 'order_status.paid')).toEqual({ ok: true, kind: 'enum-value' })
+    expect(resolveDataModelRef(d, 'order_status.cancelled')).toEqual({ ok: true, kind: 'enum-value' })
+  })
+
+  it('flags a value the enum does not have', () => {
+    expect(resolveDataModelRef(withEnum(), 'order_status.shipped')).toEqual({ ok: false, reason: 'unknown-enum-value' })
+  })
+
+  it('flags a prefix that is neither a table nor an enum', () => {
+    expect(resolveDataModelRef(withEnum(), 'nonexistent.paid')).toEqual({ ok: false, reason: 'unknown-entity' })
+  })
+
+  it('matches enum names and values case-insensitively', () => {
+    expect(resolveDataModelRef(withEnum(), 'Order_Status.PAID')).toEqual({ ok: true, kind: 'enum-value' })
+  })
+
+  it('resolves an entity first when a name is both — the checks forbid the collision', () => {
+    const d = withEnum()
+    // The sample has an entity `order` with a column `status`; rename the enum
+    // to the entity's name to prove entity-first resolution.
+    d.datamodel.enums![0].name = 'order'
+    d.datamodel.enums![0].values = [{ id: 'ev', name: 'status', note: '' }]
+    expect(resolveDataModelRef(d, 'order.status')).toEqual({ ok: true, kind: 'attribute' }) // the column wins
+    expect(resolveDataModelRef(d, 'order.id')).toEqual({ ok: true, kind: 'attribute' })
+  })
+
+  it('resolves enum values from the base data model too', () => {
+    const d = doc()
+    d.base = {
+      dataModel: {
+        title: 'Platform', version: 'v1',
+        content: {
+          name: 'P',
+          entities: [],
+          relationships: [],
+          enums: [{ id: 'be', name: 'platform_role', values: [{ id: 'bv', name: 'admin', note: '' }] }],
+        },
+      },
+    }
+    expect(resolveDataModelRef(d, 'platform_role.admin')).toEqual({ ok: true, kind: 'enum-value' })
+    expect(resolveDataModelRef(d, 'platform_role.user')).toEqual({ ok: false, reason: 'unknown-enum-value' })
+  })
+})

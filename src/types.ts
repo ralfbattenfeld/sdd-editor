@@ -232,6 +232,31 @@ export interface DataModelEntity {
   position: { x: number; y: number }
 }
 
+/** One value of a data-model enum — the DBML enum value of chapter 2. */
+export interface DataModelEnumValue {
+  id: string
+  name: string
+  /** Description — travels as the DBML enum-value note. */
+  note: string
+}
+
+/**
+ * A first-class enum of the data model — the DBML `Enum` of chapter 2. An
+ * attribute's `type` may name one of these (e.g. `order_status`); the enum
+ * then carries the fixed set of values that column may hold. Functional rules
+ * reference single values as `order_status.paid` (see `FunctionalRule.
+ * dataModelRefs`). Enum names must stay distinct from entity names — the
+ * checks enforce it, because rule references resolve entity-first.
+ *
+ * No description field: DBML has no syntax for an enum-level note (only the
+ * values carry notes — those travel), so a note could not round-trip.
+ */
+export interface DataModelEnum {
+  id: string
+  name: string
+  values: DataModelEnumValue[]
+}
+
 /**
  * Relationship cardinality, named from the two endpoints' view:
  * `many-to-one` means the *from* side is many and the *to* side is one
@@ -269,6 +294,13 @@ export interface DataModel {
   name: string
   entities: DataModelEntity[]
   relationships: DataModelRelationship[]
+  /**
+   * The enums whose values columns may be restricted to — optional: documents
+   * predating first-class enums carry none and stay valid. Travels through the
+   * DBML export/import (and the SQL DDL hand-off, which reads `CREATE TYPE …
+   * AS ENUM`).
+   */
+  enums?: DataModelEnum[]
 }
 
 /**

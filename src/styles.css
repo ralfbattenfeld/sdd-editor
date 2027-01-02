@@ -805,6 +805,16 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
 .dm-attr-flags { display: flex; gap: 12px; margin: 6px 0; }
 .dm-attr-card > input { width: 100%; box-sizing: border-box; }
 
+/* Enums tab: the first-class value sets of chapter 2 */
+.dm-enums-panel { display: flex; flex-direction: column; gap: 8px; }
+.dm-enums-empty { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.dm-enum-card {
+  border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; background: #f8fafc;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.dm-enum-card .hint { margin: 0; }
+.dm-enum-card .hint code { background: #eef2f7; border-radius: 3px; padding: 0 4px; }
+
 .dm-rel-endpoints { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .dm-rel-endpoint { display: flex; align-items: center; gap: 6px; }
 .dm-rel-endpoint select { flex: 1; min-width: 0; }

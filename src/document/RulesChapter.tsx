@@ -139,7 +139,7 @@ export function RulesChapter() {
               <div className="uc-field">
                 <div className="uc-field-title">Constrains (data model)</div>
                 {(rule.dataModelRefs ?? []).length === 0 && (
-                  <p className="hint">No data-model references yet — name a table (order) or a column (order.status) this rule constrains.</p>
+                  <p className="hint">No data-model references yet — name a table (order), a column (order.status) or an enum value (order_status.paid) this rule constrains.</p>
                 )}
                 {(rule.dataModelRefs ?? []).map((ref, i) => {
                   const dangling = ref.trim() !== '' && !resolveDataModelRef(doc, ref).ok
@@ -151,7 +151,7 @@ export function RulesChapter() {
                         onChange={e => updateRule(rule.id, { dataModelRefs: (rule.dataModelRefs ?? []).map((r, j) => (j === i ? e.target.value : r)) })}
                         placeholder="order.status"
                         aria-label="Data model reference"
-                        title={dangling ? `"${ref.trim()}" is not a table or column of the data model (chapter 2)` : undefined}
+                        title={dangling ? `"${ref.trim()}" is not a table, column or enum value of the data model (chapter 2)` : undefined}
                       />
                       <button title="Remove" onClick={() => updateRule(rule.id, { dataModelRefs: (rule.dataModelRefs ?? []).filter((_, j) => j !== i) })}>✕</button>
                     </div>

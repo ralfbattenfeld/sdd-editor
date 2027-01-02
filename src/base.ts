@@ -1,4 +1,4 @@
-import type { BaseLayer, DataModel, DocumentModel, FunctionalRule } from './types'
+import type { BaseLayer, DataModel, DataModelEnum, DocumentModel, FunctionalRule } from './types'
 
 /**
  * Helpers for the optional **base** foundations a document can embed — the
@@ -38,6 +38,21 @@ export function baseEntityNames(doc: DocumentModel): Set<string> {
     if (name) names.add(name.toLowerCase())
   }
   return names
+}
+
+/** The lowercased names of the base data-model enums (enum-name collisions). */
+export function baseEnumNames(doc: DocumentModel): Set<string> {
+  const names = new Set<string>()
+  for (const enumDef of doc.base?.dataModel?.content.enums ?? []) {
+    const name = enumDef.name.trim()
+    if (name) names.add(name.toLowerCase())
+  }
+  return names
+}
+
+/** Every enum of the *effective* data model — the local chapter 2 ∪ the base. */
+export function allDataModelEnums(doc: DocumentModel): DataModelEnum[] {
+  return [...(doc.datamodel.enums ?? []), ...(baseDataModel(doc)?.enums ?? [])]
 }
 
 /**
@@ -80,16 +95,17 @@ export function baseDataModelFromDocument(source: DocumentModel, filename = ''):
 
 /** The outcome of resolving a rule's data-model reference. */
 export type DataModelRefResolution =
-  | { ok: true; kind: 'entity' | 'attribute' }
-  | { ok: false; reason: 'unknown-entity' | 'unknown-attribute' }
+  | { ok: true; kind: 'entity' | 'attribute' | 'enum-value' }
+  | { ok: false; reason: 'unknown-entity' | 'unknown-attribute' | 'unknown-enum-value' }
 
 /**
  * Resolve one of a rule's data-model references against the *effective* data
  * model — the local chapter 2 ∪ the base data model, so a rule may point into
- * either. The grammar (phase 1): `order` is a table, `order.status` a column of
- * that table. Names match case-insensitively, like the entity-name uniqueness
- * check. Enum values (`order_status.paid`) need first-class enums (phase 2);
- * until then `X.Y` is read as entity `X`, column `Y`.
+ * either. The grammar: `order` is a table, `order.status` a column of that
+ * table, `order_status.paid` a value of that enum. For `X.Y` the prefix `X`
+ * resolves as an **entity first** (→ column), then as an **enum** (→ value) —
+ * entity and enum names must stay distinct, which the checks enforce. Names
+ * match case-insensitively, like the entity-name uniqueness check.
  */
 export function resolveDataModelRef(doc: DocumentModel, ref: string): DataModelRefResolution {
   const clean = ref.trim()
@@ -102,12 +118,24 @@ export function resolveDataModelRef(doc: DocumentModel, ref: string): DataModelR
     // a bare name — a table reference
     return findEntity(clean) ? { ok: true, kind: 'entity' } : { ok: false, reason: 'unknown-entity' }
   }
+  const prefix = clean.slice(0, dot)
+  const suffix = clean.slice(dot + 1).trim()
+
   // `entity.attribute` — the column of that table
-  const entity = findEntity(clean.slice(0, dot))
-  if (!entity) return { ok: false, reason: 'unknown-entity' }
-  const attribute = clean.slice(dot + 1).trim()
-  const hasAttr = entity.attributes.some(a => a.name.trim().toLowerCase() === attribute.toLowerCase())
-  return hasAttr ? { ok: true, kind: 'attribute' } : { ok: false, reason: 'unknown-attribute' }
+  const entity = findEntity(prefix)
+  if (entity) {
+    const hasAttr = entity.attributes.some(a => a.name.trim().toLowerCase() === suffix.toLowerCase())
+    return hasAttr ? { ok: true, kind: 'attribute' } : { ok: false, reason: 'unknown-attribute' }
+  }
+
+  // `enum.value` — one of the enum's values
+  const enumDef = allDataModelEnums(doc).find(e => e.name.trim().toLowerCase() === prefix.toLowerCase())
+  if (enumDef) {
+    const hasValue = enumDef.values.some(v => v.name.trim().toLowerCase() === suffix.toLowerCase())
+    return hasValue ? { ok: true, kind: 'enum-value' } : { ok: false, reason: 'unknown-enum-value' }
+  }
+
+  return { ok: false, reason: 'unknown-entity' }
 }
 
 /** Embed the source document's functional rules as this document's base rules. */

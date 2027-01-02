@@ -53,6 +53,17 @@ function ensureRelations(doc: DocumentModel): DocumentModel {
 }
 
 /**
+ * First-class enums are optional content — documents predating them carry no
+ * `enums` key and stay valid. A present-but-malformed list is dropped so no
+ * chapter ever meets a half-built enum set.
+ */
+function sanitizeEnums(datamodel: DataModel | undefined): void {
+  if (datamodel && datamodel.enums !== undefined && !Array.isArray(datamodel.enums)) {
+    delete datamodel.enums
+  }
+}
+
+/**
  * Documents predating chapter 2 get an empty data model — unlike the Petri
  * model there is nothing to derive it from; the analyst builds it (or imports
  * a `.dbml` / SQL file) in the chapter.
@@ -61,6 +72,8 @@ function ensureDataModel(doc: DocumentModel): DocumentModel {
   const datamodel = (doc as { datamodel?: DataModel }).datamodel
   if (!datamodel || !Array.isArray(datamodel.entities) || !Array.isArray(datamodel.relationships)) {
     doc.datamodel = emptyDataModel()
+  } else {
+    sanitizeEnums(datamodel)
   }
   return doc
 }
@@ -92,6 +105,7 @@ function ensureBase(doc: DocumentModel): DocumentModel {
   const dm = base.dataModel
   const dmOk = !!dm && !!dm.content
     && Array.isArray(dm.content.entities) && Array.isArray(dm.content.relationships)
+  if (dm && dmOk) sanitizeEnums(dm.content)
   const rules = base.rules
   const rulesOk = !!rules && Array.isArray(rules.content)
 

@@ -148,4 +148,40 @@ describe('Data Model workspace (chapter 2)', () => {
     expect(panel!.querySelector('input:not([type="file"])')).toBeNull()
     expect(panel!.querySelector('textarea')).toBeNull()
   })
+
+  it('edits enums on the Enums tab — names, values and the reference grammar', () => {
+    const { container } = render(<App />)
+    openChapter2(container)
+    fireEvent.click(button(container, 'Enums'))
+    const panel = container.querySelector<HTMLElement>('.dm-enums-panel')
+    expect(panel).not.toBeNull()
+    expect(panel!.textContent).toContain('No enums yet')
+
+    // add an enum through the panel — it arrives with one starter value
+    fireEvent.click(button(panel!, '+ Add enum'))
+    expect(useSdd.getState().doc.datamodel.enums).toHaveLength(1)
+
+    // rename it and add a second value
+    const nameInput = panel!.querySelector<HTMLInputElement>('input[aria-label="Enum name"]')!
+    fireEvent.change(nameInput, { target: { value: 'order_status' } })
+    fireEvent.click(button(panel!, '+ Add value'))
+    expect(useSdd.getState().doc.datamodel.enums![0].values).toHaveLength(2)
+
+    // the values are editable
+    const valueInputs = Array.from(panel!.querySelectorAll<HTMLInputElement>('input[aria-label="Enum value name"]'))
+    fireEvent.change(valueInputs[0], { target: { value: 'new' } })
+    fireEvent.change(valueInputs[1], { target: { value: 'paid' } })
+    expect(useSdd.getState().doc.datamodel.enums![0].values.map(v => v.name)).toEqual(['new', 'paid'])
+
+    // the hint shows the reference grammar rules use
+    expect(panel!.textContent).toContain('order_status.value')
+  })
+
+  it('adds an enum through the toolbar button', () => {
+    const { container } = render(<App />)
+    openChapter2(container)
+    fireEvent.click(button(container, '+ Enum'))
+    expect(useSdd.getState().doc.datamodel.enums).toHaveLength(1)
+    expect(useSdd.getState().doc.datamodel.enums![0].values).toHaveLength(1)
+  })
 })

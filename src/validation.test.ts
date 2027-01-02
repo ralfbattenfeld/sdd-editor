@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { validateDataModel } from './validation'
 import { sampleDocument } from './sample'
-import type { DataModel, DataModelAttribute, DataModelEntity } from './types'
+import type { DataModel, DataModelAttribute, DataModelEntity, DataModelEnum } from './types'
 
 /**
  * Verification of the chapter-2 data model — the within-chapter counterpart
@@ -131,5 +131,62 @@ describe('relationships', () => {
 
   it('an empty model is fine — the chapter is optional content', () => {
     expect(validateDataModel(model([]))).toEqual([])
+  })
+})
+
+describe('enums', () => {
+  function enumDef(name: string, values: [string, string][] = [['new', '']], id = `enum-${name}`): DataModelEnum {
+    return {
+      id,
+      name,
+      values: values.map(([value, note], i) => ({ id: `${id}-v${i}`, name: value, note })),
+    }
+  }
+
+  function modelWithEnums(entities: DataModelEntity[], enums: DataModelEnum[]): DataModel {
+    return { name: 'Test model', entities, relationships: [], enums }
+  }
+
+  it('accepts a well-formed enum', () => {
+    const issues = validateDataModel(modelWithEnums(
+      [entity('order', [attr('id', { pk: true }), attr('status', { type: 'order_status' })], 'ent-1')],
+      [enumDef('order_status', [['new', ''], ['paid', 'Payment received']])],
+    ))
+    expect(issues).toEqual([])
+  })
+
+  it('flags a nameless enum and duplicate enum names (case-insensitive)', () => {
+    const issues = validateDataModel(modelWithEnums(
+      [entity('order', [attr('id', { pk: true })], 'ent-1')],
+      [enumDef('', [], 'enum-a'), enumDef('status', [], 'enum-b'), enumDef('Status', [], 'enum-c')],
+    ))
+    expect(codesOf(issues)).toContain('dm-enum-no-name')
+    const dup = issues.find(i => i.code === 'dm-enum-duplicate')
+    expect(dup?.severity).toBe('error')
+    expect(dup?.targetIds).toEqual(['enum-b', 'enum-c'])
+  })
+
+  it('warns about an enum without values', () => {
+    const issues = validateDataModel(modelWithEnums([], [enumDef('empty_set', [])]))
+    expect(issues.some(i => i.code === 'dm-enum-no-values' && i.severity === 'warning')).toBe(true)
+  })
+
+  it('flags nameless and duplicate values within an enum', () => {
+    const duplicates = validateDataModel(modelWithEnums([], [enumDef('s', [['paid', ''], ['paid', '']])]))
+    expect(codesOf(duplicates)).toContain('dm-enumval-duplicate')
+    const nameless = validateDataModel(modelWithEnums([], [
+      { id: 'enum-x', name: 'x', values: [{ id: 'v1', name: '', note: '' }] },
+    ]))
+    expect(codesOf(nameless)).toContain('dm-enumval-no-name')
+  })
+
+  it('flags an enum that shares its name with an entity — references resolve entity-first', () => {
+    const issues = validateDataModel(modelWithEnums(
+      [entity('status', [attr('id', { pk: true })], 'ent-1')],
+      [enumDef('status', [['new', '']])],
+    ))
+    const collision = issues.find(i => i.code === 'dm-enum-name-collision')
+    expect(collision?.severity).toBe('error')
+    expect(collision?.targetIds).toEqual(['enum-status'])
   })
 })
