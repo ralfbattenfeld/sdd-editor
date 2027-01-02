@@ -67,10 +67,17 @@ function ensureRelations(doc) {
   }));
   return doc;
 }
+function sanitizeEnums(datamodel) {
+  if (datamodel && datamodel.enums !== void 0 && !Array.isArray(datamodel.enums)) {
+    delete datamodel.enums;
+  }
+}
 function ensureDataModel(doc) {
   const datamodel = doc.datamodel;
   if (!datamodel || !Array.isArray(datamodel.entities) || !Array.isArray(datamodel.relationships)) {
     doc.datamodel = emptyDataModel();
+  } else {
+    sanitizeEnums(datamodel);
   }
   return doc;
 }
@@ -81,11 +88,28 @@ function ensurePetri(doc) {
   }
   return doc;
 }
+function ensureBase(doc) {
+  const base = doc.base;
+  if (!base || typeof base !== "object") return doc;
+  const dm = base.dataModel;
+  const dmOk = !!dm && !!dm.content && Array.isArray(dm.content.entities) && Array.isArray(dm.content.relationships);
+  if (dm && dmOk) sanitizeEnums(dm.content);
+  const rules = base.rules;
+  const rulesOk = !!rules && Array.isArray(rules.content);
+  if (dmOk && rulesOk) return doc;
+  if (!dmOk && !rulesOk) {
+    delete doc.base;
+  } else {
+    if (!dmOk) delete base.dataModel;
+    if (!rulesOk) delete base.rules;
+  }
+  return doc;
+}
 function migrateDocument(raw) {
   if (!raw || typeof raw !== "object") return null;
   const doc = raw;
   if (typeof doc.intro === "string" && Array.isArray(doc.useCases) && Array.isArray(doc.rules) && doc.machine && typeof doc.machine === "object" && Array.isArray(doc.machine.states)) {
-    return ensureRelations(ensurePetri(ensureDataModel(ensureDiagrams(doc))));
+    return ensureBase(ensureRelations(ensurePetri(ensureDataModel(ensureDiagrams(doc)))));
   }
   const chapters = doc.chapters;
   const machine = doc.machine;
@@ -322,7 +346,7 @@ function validateDataModel(dm) {
   const issues = [];
   let n = 0;
   const push = (severity, code, message, targetIds = []) => issues.push({ id: `dm-${code}-${n++}`, severity, code: `dm-${code}`, message, chapter: "datamodel", stateIds: [], transitionIds: [], targetIds });
-  const { entities, relationships } = dm;
+  const { entities, relationships, enums = [] } = dm;
   const seenNames = /* @__PURE__ */ new Map();
   for (const entity of entities) {
     const name = entity.name.trim();
@@ -432,6 +456,70 @@ function validateDataModel(dm) {
         "entity-orphan",
         `Entity "${entity.name.trim() || entity.id}" is not connected to any other entity \u2014 check whether a relationship is missing.`,
         [entity.id]
+      );
+    }
+  }
+  const seenEnumNames = /* @__PURE__ */ new Map();
+  for (const enumDef of enums) {
+    const name = enumDef.name.trim();
+    if (!name) {
+      push(
+        "error",
+        "enum-no-name",
+        "An enum without a name cannot become an `Enum` block in the DBML export \u2014 name it.",
+        [enumDef.id]
+      );
+    } else {
+      seenEnumNames.set(name.toLowerCase(), [...seenEnumNames.get(name.toLowerCase()) ?? [], enumDef.id]);
+    }
+    if (enumDef.values.length === 0) {
+      push(
+        "warning",
+        "enum-no-values",
+        `Enum "${name || enumDef.id}" has no values \u2014 a value set with no values restricts nothing.`,
+        [enumDef.id]
+      );
+    }
+    const valueNames = /* @__PURE__ */ new Map();
+    for (const value of enumDef.values) {
+      const valueName = value.name.trim();
+      if (!valueName) {
+        push("error", "enumval-no-name", `A value of enum "${name || enumDef.id}" has no name.`, [value.id, enumDef.id]);
+      } else {
+        valueNames.set(valueName.toLowerCase(), (valueNames.get(valueName.toLowerCase()) ?? 0) + 1);
+      }
+    }
+    for (const [valueName, count] of valueNames) {
+      if (count > 1) {
+        const matching = enumDef.values.filter((v) => v.name.trim().toLowerCase() === valueName);
+        push(
+          "error",
+          "enumval-duplicate",
+          `Enum "${name}" has ${count} values named "${matching[0]?.name.trim() ?? valueName}" \u2014 value names must be unique within an enum.`,
+          [...matching.map((v) => v.id), enumDef.id]
+        );
+      }
+    }
+  }
+  for (const [, ids] of seenEnumNames) {
+    if (ids.length > 1) {
+      push(
+        "error",
+        "enum-duplicate",
+        `Duplicate enum name "${enums.find((e) => e.id === ids[0])?.name.trim()}" (${ids.length} enums share it) \u2014 names become enum type names and must be unique.`,
+        [...ids]
+      );
+    }
+  }
+  const entityNames = new Set(entities.map((e) => e.name.trim().toLowerCase()).filter(Boolean));
+  for (const enumDef of enums) {
+    const name = enumDef.name.trim();
+    if (name && entityNames.has(name.toLowerCase())) {
+      push(
+        "error",
+        "enum-name-collision",
+        `Enum "${name}" has the same name as an entity \u2014 rule references resolve entity-first, so the enum's values would be unreachable. Rename one of them.`,
+        [enumDef.id]
       );
     }
   }
@@ -660,6 +748,68 @@ function analyzePetri(net) {
   return issues;
 }
 
+// src/base.ts
+function baseDataModel(doc) {
+  return doc.base?.dataModel?.content;
+}
+function baseRuleRefs(doc) {
+  const refs = /* @__PURE__ */ new Set();
+  for (const rule of doc.base?.rules?.content ?? []) {
+    const ref = rule.ref.trim();
+    if (ref) refs.add(ref);
+  }
+  return refs;
+}
+function baseEntityNames(doc) {
+  const names = /* @__PURE__ */ new Set();
+  for (const entity of doc.base?.dataModel?.content.entities ?? []) {
+    const name = entity.name.trim();
+    if (name) names.add(name.toLowerCase());
+  }
+  return names;
+}
+function baseEnumNames(doc) {
+  const names = /* @__PURE__ */ new Set();
+  for (const enumDef of doc.base?.dataModel?.content.enums ?? []) {
+    const name = enumDef.name.trim();
+    if (name) names.add(name.toLowerCase());
+  }
+  return names;
+}
+function allDataModelEnums(doc) {
+  return [...doc.datamodel.enums ?? [], ...baseDataModel(doc)?.enums ?? []];
+}
+function allRuleRefs(doc) {
+  const refs = baseRuleRefs(doc);
+  for (const rule of doc.rules) {
+    const ref = rule.ref.trim();
+    if (ref) refs.add(ref);
+  }
+  return refs;
+}
+function resolveDataModelRef(doc, ref) {
+  const clean = ref.trim();
+  const entities = [...doc.datamodel.entities, ...baseDataModel(doc)?.entities ?? []];
+  const findEntity = (name) => entities.find((e) => e.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const dot = clean.indexOf(".");
+  if (dot === -1) {
+    return findEntity(clean) ? { ok: true, kind: "entity" } : { ok: false, reason: "unknown-entity" };
+  }
+  const prefix = clean.slice(0, dot);
+  const suffix = clean.slice(dot + 1).trim();
+  const entity = findEntity(prefix);
+  if (entity) {
+    const hasAttr = entity.attributes.some((a) => a.name.trim().toLowerCase() === suffix.toLowerCase());
+    return hasAttr ? { ok: true, kind: "attribute" } : { ok: false, reason: "unknown-attribute" };
+  }
+  const enumDef = allDataModelEnums(doc).find((e) => e.name.trim().toLowerCase() === prefix.toLowerCase());
+  if (enumDef) {
+    const hasValue = enumDef.values.some((v) => v.name.trim().toLowerCase() === suffix.toLowerCase());
+    return hasValue ? { ok: true, kind: "enum-value" } : { ok: false, reason: "unknown-enum-value" };
+  }
+  return { ok: false, reason: "unknown-entity" };
+}
+
 // src/crosscheck.ts
 function validateCrossReferences(doc) {
   const issues = [];
@@ -667,7 +817,7 @@ function validateCrossReferences(doc) {
   const push = (severity, code, chapter, message, targetIds = [], transitionIds = []) => issues.push({ id: `x-${code}-${n++}`, severity, code, message, chapter, stateIds: [], transitionIds, targetIds });
   const { useCases, diagrams, rules, machine } = doc;
   const ucRefs = new Set(useCases.map((uc) => uc.ref.trim()).filter(Boolean));
-  const ruleRefs = new Set(rules.map((r) => r.ref.trim()).filter(Boolean));
+  const ruleRefs = allRuleRefs(doc);
   const seenUcRefs = /* @__PURE__ */ new Map();
   for (const uc of useCases) {
     const ref = uc.ref.trim();
@@ -737,6 +887,7 @@ function validateCrossReferences(doc) {
     }
   }
   const seenRuleRefs = /* @__PURE__ */ new Set();
+  const baseRefs = baseRuleRefs(doc);
   for (const rule of rules) {
     const ref = rule.ref.trim();
     if (!ref) {
@@ -745,6 +896,15 @@ function validateCrossReferences(doc) {
     }
     if (seenRuleRefs.has(ref)) {
       push("error", "rule-duplicate-ref", "rules", `Duplicate rule reference "${ref}" \u2014 refs must be unique.`, [rule.id]);
+    }
+    if (baseRefs.has(ref)) {
+      push(
+        "error",
+        "base-rule-duplicate-ref",
+        "rules",
+        `Rule ${ref} is already defined in the base rules (${doc.base?.rules?.title?.trim() || "the base"}) \u2014 a local rule must not reuse a base reference.`,
+        [rule.id]
+      );
     }
     seenRuleRefs.add(ref);
     if (!rule.description.trim()) {
@@ -758,6 +918,56 @@ function validateCrossReferences(doc) {
         "rules",
         /^BR-/i.test(ref) ? `${ref} is exercised by no use case \u2014 link it from chapter 3 ("rules exercised") or remove it.` : `${ref} is not linked from any use case \u2014 non-functional requirements may constrain the whole spec; consider stating where.`,
         [rule.id]
+      );
+    }
+  }
+  for (const rule of rules) {
+    for (const ref of rule.dataModelRefs ?? []) {
+      const clean = ref.trim();
+      if (!clean) continue;
+      const resolution = resolveDataModelRef(doc, clean);
+      if (resolution.ok) continue;
+      const dot = clean.indexOf(".");
+      const code = resolution.reason === "unknown-attribute" ? "rule-unknown-attribute" : resolution.reason === "unknown-enum-value" ? "rule-unknown-enum-value" : "rule-unknown-entity";
+      const message = resolution.reason === "unknown-attribute" ? `Rule ${rule.ref} constrains "${clean}" \u2014 the data model (chapter 2) has no such column.` : resolution.reason === "unknown-enum-value" ? `Rule ${rule.ref} constrains "${clean}" \u2014 enum "${clean.slice(0, dot)}" has no value "${clean.slice(dot + 1).trim()}".` : `Rule ${rule.ref} constrains "${clean}" \u2014 the data model (chapter 2) has no such table or enum.`;
+      push("error", code, "rules", message, [rule.id]);
+    }
+  }
+  const baseNames = baseEntityNames(doc);
+  for (const entity of doc.datamodel.entities) {
+    const name = entity.name.trim();
+    if (name && baseNames.has(name.toLowerCase())) {
+      push(
+        "error",
+        "base-dm-duplicate-name",
+        "datamodel",
+        `Entity "${name}" is already defined in the base data model (${doc.base?.dataModel?.title?.trim() || "the base"}) \u2014 local entities must not redefine base tables.`,
+        [entity.id]
+      );
+    }
+  }
+  const baseEnums = baseEnumNames(doc);
+  for (const enumDef of doc.datamodel.enums ?? []) {
+    const name = enumDef.name.trim();
+    if (name && baseNames.has(name.toLowerCase())) {
+      push(
+        "error",
+        "base-enum-name-collision",
+        "datamodel",
+        `Enum "${name}" has the same name as a table in the base data model (${doc.base?.dataModel?.title?.trim() || "the base"}) \u2014 rule references resolve entity-first, so rename one of them.`,
+        [enumDef.id]
+      );
+    }
+  }
+  for (const entity of doc.datamodel.entities) {
+    const name = entity.name.trim();
+    if (name && baseEnums.has(name.toLowerCase())) {
+      push(
+        "error",
+        "base-enum-name-collision",
+        "datamodel",
+        `Entity "${name}" has the same name as an enum in the base data model (${doc.base?.dataModel?.title?.trim() || "the base"}) \u2014 rule references resolve entity-first, so rename one of them.`,
+        [entity.id]
       );
     }
   }
@@ -929,6 +1139,31 @@ function validateDocument(doc) {
 }
 
 // scripts/sdd-cli.ts
+function baseReport(doc) {
+  const base = doc.base;
+  if (!base) return void 0;
+  const dm = base.dataModel;
+  const rules = base.rules;
+  return {
+    ...dm ? {
+      dataModel: {
+        title: dm.title,
+        version: dm.version,
+        source: dm.source,
+        entities: dm.content.entities.map((e) => e.name),
+        enums: (dm.content.enums ?? []).map((e) => e.name)
+      }
+    } : {},
+    ...rules ? {
+      rules: {
+        title: rules.title,
+        version: rules.version,
+        source: rules.source,
+        refs: rules.content.map((r) => r.ref)
+      }
+    } : {}
+  };
+}
 function inspectDocument(value, file = "") {
   const doc = requireDocument(value, file);
   const issues = validateDocument(doc);
@@ -946,16 +1181,19 @@ function inspectDocument(value, file = "") {
       transitions: doc.machine.transitions.length,
       entities: doc.datamodel.entities.length,
       relationships: doc.datamodel.relationships.length,
+      enums: (doc.datamodel.enums ?? []).length,
       petriPlaces: doc.petri.places.length,
       petriTransitions: doc.petri.transitions.length
     },
     index: {
       useCases: doc.useCases.map((uc) => ({ id: uc.id, ref: uc.ref, title: uc.title, ruleRefs: uc.ruleRefs })),
-      rules: doc.rules.map((rule) => ({ id: rule.id, ref: rule.ref, source: rule.source })),
+      rules: doc.rules.map((rule) => ({ id: rule.id, ref: rule.ref, source: rule.source, dataModelRefs: rule.dataModelRefs ?? [] })),
       states: doc.machine.states.map((s) => ({ id: s.id, name: s.name, initial: s.initial, final: s.final })),
       diagrams: doc.diagrams.map((d) => ({ id: d.id, title: d.title, useCase: d.useCase })),
-      entities: doc.datamodel.entities.map((e) => ({ id: e.id, name: e.name, attributes: e.attributes.map((a) => a.name) }))
+      entities: doc.datamodel.entities.map((e) => ({ id: e.id, name: e.name, attributes: e.attributes.map((a) => a.name) })),
+      enums: (doc.datamodel.enums ?? []).map((e) => ({ id: e.id, name: e.name, values: e.values.map((v) => v.name) }))
     },
+    base: baseReport(doc),
     issues,
     counts,
     ok: counts.error === 0
@@ -975,8 +1213,17 @@ function keyedLists(doc) {
     transitions: doc.machine.transitions.map((e) => ({ key: e.id, body: e })),
     diagrams: doc.diagrams.map((e) => ({ key: e.id, body: e })),
     // Entities are cited by name — their ids come from the DBML parse.
-    entities: doc.datamodel.entities.map((e) => ({ key: e.name, body: stripPosition(e) }))
+    entities: doc.datamodel.entities.map((e) => ({ key: e.name, body: stripPosition(e) })),
+    // Enums are cited by name too — the type a column references.
+    enums: (doc.datamodel.enums ?? []).map((e) => ({ key: e.name, body: e }))
   };
+}
+function layerChange(from, to) {
+  if (!from && !to) return void 0;
+  const versionChanged = (from?.version ?? null) !== (to?.version ?? null);
+  const contentChanged = JSON.stringify(from?.content ?? null) !== JSON.stringify(to?.content ?? null);
+  if (!versionChanged && !contentChanged) return void 0;
+  return { from: from?.version ?? null, to: to?.version ?? null, contentChanged };
 }
 function changedFields(a, b) {
   const fields = /* @__PURE__ */ new Set([...Object.keys(a), ...Object.keys(b)]);
@@ -1011,12 +1258,18 @@ function diffDocuments(fromValue, toValue, files) {
       if (fields.length > 0) (changed[kind] ??= []).push({ key, fields });
     }
   }
+  const base = {};
+  const dataModelChange = layerChange(from.base?.dataModel, to.base?.dataModel);
+  const rulesChange = layerChange(from.base?.rules, to.base?.rules);
+  if (dataModelChange) base.dataModel = dataModelChange;
+  if (rulesChange) base.rules = rulesChange;
   return {
     files,
     title: from.title !== to.title ? { from: from.title, to: to.title } : null,
     added,
     removed,
     changed,
+    ...Object.keys(base).length > 0 ? { base } : {},
     issues: { from: issueCounts(from), to: issueCounts(to) }
   };
 }

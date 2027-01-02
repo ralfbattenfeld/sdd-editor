@@ -15,6 +15,7 @@ The export is one JSON object (`DocumentModel`). Everything below is the exact s
 | `machine` | 5 | `StateMachine` | The state machine |
 | `rules` | 6 | `FunctionalRule[]` | Functional / non-functional rules |
 | `petri` | 7 | `PetriModel` | The independent Petri net (conditions as places) |
+| `base` | — | `{ dataModel?, rules? }` | The embedded base foundations — read-only snapshots with independent versions (see below; absent = standalone spec) |
 
 ## Chapter 2 — `datamodel`
 
@@ -29,6 +30,11 @@ DBML-compatible, editor-structured (`name` travels as the `Model:` line).
   `one-to-one | one-to-many | many-to-one | many-to-many` — named from the two endpoints' view (`many-to-one` =
   the *from* side is many). Optionality is not a flag: DBML v13 expresses it through the FK column's `not null`.
   A `many-to-many` is kept as it is logically; a physical design realizes it through a junction table.
+- `enums[]` (optional — documents predating first-class enums carry none): `id`, `name`, `values[]` (`id`, `name`,
+  `note`) — the fixed value sets columns may be typed with; an attribute's `type` names the enum (e.g. `order_status`).
+  Travels as DBML `Enum` blocks; the SQL DDL hand-off carries `CREATE TYPE … AS ENUM`. There is no enum-level
+  description (DBML has no syntax for one — only the values carry notes). Enum names must stay distinct from entity
+  names: rule references resolve entity-first, so a collision would make the values unreachable (the checks enforce it).
 
 ## Chapter 3 — `useCases`
 
@@ -74,7 +80,18 @@ Sequence diagrams as **structured data** — the PlantUML source is generated fr
 ## Chapter 6 — `rules`
 
 `id`, `ref` (`BR-NN` for business rules, `NFR-NN` for non-functional ones — refs must be unique), `description`,
-`source` (regulation / stakeholder / decision — the provenance).
+`source` (regulation / stakeholder / decision — the provenance), and `dataModelRefs` (optional) — the data-model
+elements the rule constrains, as qualified **name-based** references:
+
+| Reference | Syntax | Example |
+| --- | --- | --- |
+| a table | `entity` | `order` |
+| a column | `entity.attribute` | `order.status` |
+| an enum value | `enum.value` | `order_status.paid` |
+
+For `X.Y` the prefix resolves as an **entity first** (→ column), then as an **enum** (→ value). Every reference is
+resolved against the effective data model — chapter 2 ∪ the base data model — case-insensitively; a reference that
+resolves to nothing is an error (see `validation.md`).
 
 ## Chapter 7 — `petri`
 
@@ -86,6 +103,39 @@ The independent condition model: `name`, `places[]`, `transitions[]`.
 - Transitions (the bars — fire when *every* input place holds a token; firing consumes one token from each input
   and produces one on each output, arcs unweighted): `id`, `name` (the event, required), `input[]`/`output[]`
   (place ids), plus traceability `useCase` and `testRef`.
+
+## Base foundations — `base` (optional)
+
+Big projects are several business-part specs running in the same app on the same foundations. A spec can embed the
+shared foundations it builds on as **read-only snapshots** — the document stays a self-contained contract:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `base.dataModel` | `BaseLayer<DataModel>` | The base data model — chapter 2's foundation |
+| `base.rules` | `BaseLayer<FunctionalRule[]>` | The base functional rules — chapter 6's foundation |
+
+Each `BaseLayer<T>` carries:
+
+| Field | Meaning |
+| --- | --- |
+| `title` | The BA-facing name of the base spec, e.g. "Platform core" |
+| `source` | Where the base lives (file / path / URL) — provenance, optional |
+| `version` | **This layer's** revision — independent of the other layer and of the document. An opaque string (a date, semver, a git sha, a human label): the editor records, displays and compares it but never interprets it |
+| `syncedAt` | ISO date of the last sync from the source, optional |
+| `content` | The embedded definitions — a full `DataModel` (chapter 2's shape, `enums` included) or a full `FunctionalRule[]` |
+
+The two layers are **independent** — they may come from different specs — and a document may carry either, both, or
+neither (absent = standalone spec). The base is read-only context: the local chapters stay purely local. Where
+references resolve, the base counts:
+
+- a use case's `ruleRefs` may name a **base rule** — resolve against the local rules ∪ `base.rules.content`;
+- a rule's `dataModelRefs` may point into the **base data model** — tables, columns and enum values;
+- the checks keep the layers from colliding with local definitions (a local rule must not reuse a base reference,
+  a local entity must not redefine a base table, entity / enum names must not collide across the boundary — see
+  `validation.md`).
+
+`sdd.mjs inspect` reports the layers under `base` (title, version, and the names / references they carry);
+`sdd.mjs diff` reports a re-sync under `base` (the version change and whether the content moved).
 
 ## Issues (the validation report, not part of the document)
 

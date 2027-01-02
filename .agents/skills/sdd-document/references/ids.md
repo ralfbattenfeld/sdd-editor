@@ -21,6 +21,8 @@ precision (e.g. "transition `t-03`", "place `pl-02`").
 | Message | `<seqId>-m<N>` | `seq-01-m3` | |
 | Data entity | `ent-<NN>` | `ent-01` | From the DBML parse |
 | Attribute | `attr-<NN>` | `attr-01` | From the DBML parse |
+| Enum | `enum-<NN>` | `enum-01` | From the DBML parse |
+| Enum value | `enumval-<NN>` | `enumval-01` | From the DBML parse |
 | Petri place | `pl-<NN>` | `pl-01` | |
 | Petri transition | `pt-<NN>` | `pt-01` | |
 | Entry pseudo-state | `__start__` | — | The source of `[*] --> …` entry transitions; not a real state |
@@ -34,7 +36,12 @@ precision (e.g. "transition `t-03`", "place `pl-02`").
 | `NFR-NN` | Rule `ref` (chapter 6) | Non-functional requirement |
 | `TC-NN` | `testRef` columns (free text) | The test case verifying a transition / event |
 
-These are what the BA recognises and what `sdd.mjs diff` keys on (use cases and rules by `ref`, entities by name).
+These are what the BA recognises and what `sdd.mjs diff` keys on (use cases and rules by `ref`, entities and enums
+by name).
+
+Rules may also reference data-model elements through `dataModelRefs` — `order` (a table), `order.status` (a
+column), `order_status.paid` (an enum value). These are **name-based, not id-based**: cite them as written (the
+checks resolve them case-insensitively against the data model, chapter 2 ∪ the base data model).
 
 ## Stability rules to rely on
 

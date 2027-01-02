@@ -1,6 +1,6 @@
 ---
 name: sdd-document
-description: Reads, verifies, and tracks SDD specification documents — the living contract between business analysis (BA) and the technical SDD process, exported from the sdd-editor app as one JSON file (chapters: intro, data model, use cases, sequence diagrams, state machine, functional rules, Petri model). Use when an agent receives an SDD document or a BA update of one, must check it is consumable, extract use cases / rules / states / diagrams / entities, generate technical artifacts traceable to it, or report what changed between two BA revisions.
+description: Reads, verifies, and tracks SDD specification documents — the living contract between business analysis (BA) and the technical SDD process, exported from the sdd-editor app as one JSON file (chapters: intro, data model with enums, use cases, sequence diagrams, state machine, functional rules, Petri model; optional embedded base foundations). Use when an agent receives an SDD document or a BA update of one, must check it is consumable, extract use cases / rules / states / diagrams / entities / enums, generate technical artifacts traceable to it, or report what changed between two BA revisions.
 ---
 
 # Consuming SDD documents — the BA ↔ technical-SDD contract
@@ -32,8 +32,9 @@ node scripts/sdd.mjs inspect <document.json>
 ```
 
 The report is JSON: the document's shape (chapter counts), an **index** of the traceability anchors (use cases,
-rules, states, diagrams, entities), and every validation issue with its severity. The **exit code is the
-consumption gate**:
+rules, states, diagrams, entities, enums), the embedded **base foundations** when the document carries them (with
+their independent versions), and every validation issue with its severity. The **exit code is the consumption
+gate**:
 
 | Exit | Meaning | What to do |
 | --- | --- | --- |
@@ -48,16 +49,22 @@ never a reason to stop.
 ## Step 2 — read the contract, cite stable ids
 
 Work from the `index` of the inspect report rather than hand-parsing the JSON: it lists every use case with its
-BA-facing reference (`UC-NN`) and the rules it exercises, every rule (`BR-NN`/`NFR-01`…), every state, every diagram
-with its linked use case, and every entity with its attributes.
+BA-facing reference (`UC-NN`) and the rules it exercises, every rule (`BR-NN`/`NFR-01`…) with the data-model
+elements it constrains (`dataModelRefs`), every state, every diagram with its linked use case, every entity with
+its attributes, and every enum with its values.
 
 - **Cite the BA-facing references** (`UC-01`, `BR-02`, `NFR-01`, `TC-01`) in anything you produce — they are what
   the BA recognises. The internal ids (`uc-01`, `rule-02`, `st-paid`, `t-03`, …) are stable too and worth carrying
   alongside (see `references/ids.md`).
 - **The document is the only source of truth.** Never invent a requirement, state, or rule that is not in the file;
   if the technical work needs something the document does not carry, flag it as a gap for the BA instead.
-- Traceability runs through `ruleRefs` (use case → rules), `useCase`/`testRef` (transitions and Petri transitions →
-  use cases / tests), and `useCase` on diagrams — the index exposes all of them.
+- Traceability runs through `ruleRefs` (use case → rules), `dataModelRefs` (rule → tables / columns / enum values),
+  `useCase`/`testRef` (transitions and Petri transitions → use cases / tests), and `useCase` on diagrams — the
+  index exposes all of them.
+- **Base foundations count.** When the report carries a `base` section, the document builds on shared foundations
+  embedded as read-only snapshots: a use case may exercise a **base rule**, and a rule's `dataModelRefs` may point
+  into the **base data model**. Resolve references against the local index ∪ `base` (see
+  `references/schema.md` — *Base foundations*).
 
 ## Step 3 — track BA updates with the diff
 
@@ -67,12 +74,15 @@ Updates arrive as new exports of the same document. Diff the old against the new
 node scripts/sdd.mjs diff <previous.json> <new.json>
 ```
 
-The report is a structural delta keyed by the BA-facing reference (entities by name):
+The report is a structural delta keyed by the BA-facing reference (entities and enums by name):
 
 - `added` / `removed` — keys the new / old document gained or lost. A **renamed reference shows up as removed +
   added** — treat it as a new requirement, not an edit, and re-check anything that cited the old ref.
 - `changed` — per kind, the keys kept under the same reference with a list of changed fields. Layout coordinates
   are stripped, so moving things on a canvas never counts as a contract change.
+- `base` — present only when an embedded base foundation changed: per layer, the version before / after and
+  whether the content moved. A re-synced base means the foundation the spec builds on changed — re-check anything
+  that cites the base (see `references/schema.md` — *Base foundations*).
 - `issues` — the error/warning/info counts before and after: an update that introduces errors must be reported back
   before it is consumed.
 

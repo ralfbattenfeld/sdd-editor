@@ -15,6 +15,37 @@ import type { DocumentModel } from '../src/types'
 const sample = (name: string): DocumentModel =>
   JSON.parse(readFileSync(resolve(process.cwd(), 'samples', name), 'utf8'))
 
+/** The sample carrying a local enum and both base foundations. */
+function withBaseAndEnums(): DocumentModel {
+  const doc = sample('order-lifecycle.json')
+  doc.datamodel.enums = [{
+    id: 'enum-01',
+    name: 'order_status',
+    values: [
+      { id: 'enumval-01', name: 'new', note: '' },
+      { id: 'enumval-02', name: 'paid', note: '' },
+    ],
+  }]
+  doc.base = {
+    dataModel: {
+      title: 'Platform core',
+      version: 'dm-v3',
+      source: 'platform-core.json',
+      content: {
+        name: 'Platform core (data)',
+        entities: [{ id: 'be-01', name: 'platform_user', note: '', attributes: [], position: { x: 0, y: 0 } }],
+        relationships: [],
+      },
+    },
+    rules: {
+      title: 'Platform core',
+      version: 'rules-v7',
+      content: [{ id: 'br-90', ref: 'BR-90', description: 'Every platform user has a verified email.', source: 'Compliance' }],
+    },
+  }
+  return doc
+}
+
 describe('inspect', () => {
   it('reports a clean sample as consumable, with its chapter counts and index', () => {
     const report = inspectDocument(sample('order-lifecycle.json'), 'order-lifecycle.json')
@@ -42,6 +73,34 @@ describe('inspect', () => {
     // The sample's issues are review notes (choice conflicts, unlinked NFRs),
     // never errors — a document with errors must not report ok.
     expect(report.issues.every(issue => issue.severity !== 'error')).toBe(true)
+  })
+
+  it('indexes the enums and the data-model references each rule constrains', () => {
+    const report = inspectDocument(withBaseAndEnums())
+    expect(report.chapters.enums).toBe(1)
+    expect(report.index.enums).toEqual([
+      { id: 'enum-01', name: 'order_status', values: ['new', 'paid'] },
+    ])
+    // every rule entry carries its (possibly empty) dataModelRefs
+    expect(report.index.rules.every(rule => Array.isArray(rule.dataModelRefs))).toBe(true)
+  })
+
+  it('reports the base foundations with their independent versions', () => {
+    const report = inspectDocument(withBaseAndEnums())
+    expect(report.base?.dataModel).toMatchObject({
+      title: 'Platform core',
+      version: 'dm-v3',
+      source: 'platform-core.json',
+      entities: ['platform_user'],
+    })
+    expect(report.base?.rules).toMatchObject({ title: 'Platform core', version: 'rules-v7', refs: ['BR-90'] })
+  })
+
+  it('omits the base section and the enum index for a standalone document', () => {
+    const report = inspectDocument(sample('order-lifecycle.json'))
+    expect(report.base).toBeUndefined()
+    expect(report.index.enums).toEqual([])
+    expect(report.chapters.enums).toBe(0)
   })
 })
 
@@ -91,5 +150,57 @@ describe('diff', () => {
     expect(report.title).not.toBeNull()
     expect(Object.keys(report.added).length).toBeGreaterThan(0)
     expect(Object.keys(report.removed).length).toBeGreaterThan(0)
+  })
+
+  it('reports an enum under its name — added, changed or removed', () => {
+    const doc = sample('order-lifecycle.json')
+    const withEnum = structuredClone(doc)
+    withEnum.datamodel.enums = [{ id: 'enum-01', name: 'order_status', values: [{ id: 'ev-01', name: 'new', note: '' }] }]
+    expect(diffDocuments(doc, withEnum, { from: 'a.json', to: 'b.json' }).added.enums).toEqual(['order_status'])
+
+    const renamed = structuredClone(withEnum)
+    renamed.datamodel.enums![0]!.name = 'shipment_status'
+    const renameReport = diffDocuments(withEnum, renamed, { from: 'a.json', to: 'b.json' })
+    expect(renameReport.removed.enums).toEqual(['order_status'])
+    expect(renameReport.added.enums).toEqual(['shipment_status'])
+
+    const valueEdited = structuredClone(withEnum)
+    valueEdited.datamodel.enums![0]!.values.push({ id: 'ev-02', name: 'paid', note: '' })
+    expect(diffDocuments(withEnum, valueEdited, { from: 'a.json', to: 'b.json' }).changed.enums)
+      .toEqual([{ key: 'order_status', fields: ['values'] }])
+  })
+
+  it('reports a base re-sync with its version change', () => {
+    const doc = withBaseAndEnums()
+    const resynced = structuredClone(doc)
+    resynced.base!.dataModel!.version = 'dm-v4'
+    const report = diffDocuments(doc, resynced, { from: 'a.json', to: 'b.json' })
+    expect(report.base?.dataModel).toEqual({ from: 'dm-v3', to: 'dm-v4', contentChanged: false })
+    // the untouched rules layer reports nothing
+    expect(report.base?.rules).toBeUndefined()
+  })
+
+  it('reports a base content change even when the version stayed', () => {
+    const doc = withBaseAndEnums()
+    const edited = structuredClone(doc)
+    edited.base!.rules!.content[0]!.description = 'Every platform user has a verified email and a phone.'
+    const report = diffDocuments(doc, edited, { from: 'a.json', to: 'b.json' })
+    expect(report.base?.rules).toEqual({ from: 'rules-v7', to: 'rules-v7', contentChanged: true })
+    expect(report.base?.dataModel).toBeUndefined()
+  })
+
+  it('reports a base layer added or removed', () => {
+    const doc = withBaseAndEnums()
+    const standalone = structuredClone(doc)
+    delete standalone.base
+    const report = diffDocuments(doc, standalone, { from: 'a.json', to: 'b.json' })
+    expect(report.base?.dataModel).toEqual({ from: 'dm-v3', to: null, contentChanged: true })
+    expect(report.base?.rules).toEqual({ from: 'rules-v7', to: null, contentChanged: true })
+  })
+
+  it('finds no base change when the base is untouched', () => {
+    const doc = withBaseAndEnums()
+    const report = diffDocuments(doc, structuredClone(doc), { from: 'a.json', to: 'b.json' })
+    expect(report.base).toBeUndefined()
   })
 })
