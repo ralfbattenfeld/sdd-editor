@@ -46,6 +46,62 @@ export function dataModelEnumGridPos(index: number): { x: number; y: number } {
   return { x: 1200 + (index % 2) * 280, y: 60 + Math.floor(index / 2) * 200 }
 }
 
+/**
+ * Layout order of the entities: a breadth-first sweep of the relationship
+ * graph starting at the hub — the entity with the most relationships (ties
+ * broken by array order) — so FK-linked tables end up next to each other on
+ * the grid instead of in raw array order. Disconnected components follow,
+ * each swept from its highest-ranked remaining entity; the result is
+ * deterministic for a given document.
+ */
+export function dataModelLayoutOrder(
+  entities: DataModelEntity[],
+  relationships: DataModelRelationship[],
+): string[] {
+  const ids = entities.map(e => e.id)
+  const known = new Set(ids)
+  const arrayIndex = new Map(ids.map((id, i) => [id, i]))
+  const neighbors = new Map<string, string[]>(ids.map(id => [id, []]))
+  for (const rel of relationships) {
+    if (!known.has(rel.fromEntity) || !known.has(rel.toEntity)) continue
+    if (rel.fromEntity === rel.toEntity) continue
+    neighbors.get(rel.fromEntity)!.push(rel.toEntity)
+    neighbors.get(rel.toEntity)!.push(rel.fromEntity)
+  }
+  // the hub leads: most relationships first, ties in array order
+  const ranked = [...ids].sort((a, b) =>
+    neighbors.get(b)!.length - neighbors.get(a)!.length
+    || (arrayIndex.get(a)! - arrayIndex.get(b)!))
+  const order: string[] = []
+  const visited = new Set<string>()
+  for (const seed of ranked) {
+    if (visited.has(seed)) continue
+    const queue = [seed]
+    visited.add(seed)
+    while (queue.length > 0) {
+      const id = queue.shift()!
+      order.push(id)
+      for (const next of neighbors.get(id)!) {
+        if (!visited.has(next)) {
+          visited.add(next)
+          queue.push(next)
+        }
+      }
+    }
+  }
+  return order
+}
+
+/** The entities with their grid positions in relationship-first layout order. */
+function layoutEntities(
+  entities: DataModelEntity[],
+  relationships: DataModelRelationship[],
+): DataModelEntity[] {
+  const order = dataModelLayoutOrder(entities, relationships)
+  const slot = new Map(order.map((id, i) => [id, i]))
+  return entities.map(e => ({ ...e, position: dataModelGridPos(slot.get(e.id)!) }))
+}
+
 /** `Order Item` → `order_item` — the FK column naming convention. */
 function snakeCase(name: string): string {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
@@ -1008,7 +1064,8 @@ export const useSdd = create<SddStore>()((set, get) => {
     autoLayoutDataModel: () =>
       withDataModel(dm => ({
         ...dm,
-        entities: dm.entities.map((e, i) => ({ ...e, position: dataModelGridPos(i) })),
+        // relationship-first order: the hub and its neighbors share a row
+        entities: layoutEntities(dm.entities, dm.relationships),
         enums: dm.enums?.map((e, i) => ({ ...e, position: dataModelEnumGridPos(i) })),
       })),
 
@@ -1020,7 +1077,7 @@ export const useSdd = create<SddStore>()((set, get) => {
       const next = unpositioned
         ? {
             ...model,
-            entities: model.entities.map((e, i) => ({ ...e, position: dataModelGridPos(i) })),
+            entities: layoutEntities(model.entities, model.relationships),
             enums: model.enums?.map((e, i) => ({ ...e, position: dataModelEnumGridPos(i) })),
           }
         : model

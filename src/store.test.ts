@@ -1,6 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { dataModelEnumGridPos, useSdd } from './store'
 import { migrateDocument } from './migrate'
+import type { DataModelEntity, DataModelRelationship } from './types'
+
+/** The store's entity grid slot — pinned here so tests state positions explicitly. */
+const gridSlot = (i: number) => ({ x: 60 + (i % 3) * 380, y: 60 + Math.floor(i / 3) * 320 })
+
+const ent = (id: string): DataModelEntity =>
+  ({ id, name: id, note: '', attributes: [], position: { x: 0, y: 0 } })
+
+const rel = (id: string, from: string, to: string): DataModelRelationship => ({
+  id, fromEntity: from, fromAttr: `${from}_id`, toEntity: to, toAttr: `${to}_id`,
+  cardinality: 'many-to-one',
+})
 
 describe('document store', () => {
   beforeEach(() => {
@@ -159,6 +171,46 @@ describe('document store', () => {
       dataModelEnumGridPos(0),
       dataModelEnumGridPos(1),
     ])
+  })
+
+  it('auto layout orders entities relationship-first — the hub leads and its neighbors follow', () => {
+    // array order deliberately unrelated to the relationship graph
+    useSdd.getState().replaceDataModel({
+      name: 'T',
+      entities: [ent('c'), ent('d'), ent('b'), ent('a')],
+      relationships: [rel('r1', 'a', 'b'), rel('r2', 'a', 'c'), rel('r3', 'a', 'd')],
+    })
+    const posOf = (id: string) =>
+      useSdd.getState().doc.datamodel.entities.find(e => e.id === id)!.position
+    // the import fallback already lays out relationship-first: 'a' is the hub
+    // (three relationships), its neighbors follow in relationship order
+    expect(posOf('a')).toEqual(gridSlot(0))
+    expect(posOf('b')).toEqual(gridSlot(1))
+    expect(posOf('c')).toEqual(gridSlot(2))
+    expect(posOf('d')).toEqual(gridSlot(3))
+
+    // … and so does the explicit auto layout, from any starting arrangement
+    useSdd.getState().setEntityPosition('a', { x: 900, y: 900 })
+    useSdd.getState().autoLayoutDataModel()
+    expect(posOf('a')).toEqual(gridSlot(0))
+    expect(posOf('b')).toEqual(gridSlot(1))
+    expect(posOf('c')).toEqual(gridSlot(2))
+    expect(posOf('d')).toEqual(gridSlot(3))
+  })
+
+  it('auto layout sweeps disconnected components after the main one', () => {
+    useSdd.getState().replaceDataModel({
+      name: 'T',
+      entities: [ent('x'), ent('a'), ent('b'), ent('c')],
+      relationships: [rel('r1', 'a', 'b'), rel('r2', 'a', 'c')],
+    })
+    const posOf = (id: string) =>
+      useSdd.getState().doc.datamodel.entities.find(e => e.id === id)!.position
+    // 'a' is the hub; the isolated 'x' (no relationships) follows the component
+    expect(posOf('a')).toEqual(gridSlot(0))
+    expect(posOf('b')).toEqual(gridSlot(1))
+    expect(posOf('c')).toEqual(gridSlot(2))
+    expect(posOf('x')).toEqual(gridSlot(3))
   })
 
   it('selects an enum exclusively — issue navigation lands on its box', () => {

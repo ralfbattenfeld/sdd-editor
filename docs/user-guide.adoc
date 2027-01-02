@@ -166,7 +166,8 @@ not the editing surface.
 * Entities are boxes listing their attributes with setting badges — *PK* (gold), *FK* (blue), *NN* (gray),
   *UQ* (purple), *INC* (green).
 * Relationships are edges labeled with their cardinality (N:1 / 1:N / 1:1 / N:M).
-* Drag entities, click a box or an edge to edit it, *Auto layout* grids the entities.
+* Drag entities, click a box or an edge to edit it, *Auto layout* grids the entities —
+  relationship-first, so linked tables end up next to each other.
 * Verification colors the boxes (red = error, amber = warning) — canvas and document check agree at a glance.
 
 === Editing

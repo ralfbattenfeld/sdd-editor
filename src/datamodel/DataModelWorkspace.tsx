@@ -203,7 +203,7 @@ export function DataModelWorkspace() {
         >
           + Relationship
         </button>
-        <button onClick={autoLayoutDataModel} title="Lay the entities out on a grid">Auto layout</button>
+        <button onClick={autoLayoutDataModel} title="Lay the entities out on a grid — related tables next to each other">Auto layout</button>
         <span className="spacer" />
         <div className="sm-tabs" role="tablist" aria-label="Chapter 2 panel">
           <button role="tab" aria-selected={panelTab === 'inspector'} className={panelTab === 'inspector' ? 'active' : ''} onClick={() => setPanelTab('inspector')}>
