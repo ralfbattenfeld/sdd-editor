@@ -108,4 +108,44 @@ describe('Data Model workspace (chapter 2)', () => {
     expect(container.querySelector('.issue-error')).not.toBeNull()
     expect(container.textContent).toContain('Show')
   })
+
+  it('offers to embed a base data model on the Base tab', () => {
+    const { container } = render(<App />)
+    openChapter2(container)
+    fireEvent.click(button(container, 'Base'))
+    const panel = container.querySelector('.dm-base-panel')
+    expect(panel).not.toBeNull()
+    expect(panel!.textContent).toContain('No base data model embedded')
+    expect(Array.from(panel!.querySelectorAll('button')).some(b => b.textContent?.includes('Set base data model'))).toBe(true)
+  })
+
+  it('shows the embedded base data model read-only on the Base tab', () => {
+    useSdd.getState().setBaseDataModel({
+      title: 'Platform core',
+      version: 'dm-v3',
+      content: {
+        name: 'Platform (data)',
+        entities: [{
+          id: 'base-ent', name: 'platform_user', note: '',
+          attributes: [{ id: 'a1', name: 'id', type: 'integer', pk: true, notNull: true, unique: false, increment: true, default: '', note: '' }],
+          position: { x: 0, y: 0 },
+        }],
+        relationships: [],
+      },
+    })
+    const { container } = render(<App />)
+    openChapter2(container)
+    // the Base tab carries the "embedded" indicator
+    const baseTab = button(container, 'Base')
+    expect(baseTab.querySelector('.base-tab-dot')).not.toBeNull()
+    fireEvent.click(baseTab)
+    const panel = container.querySelector('.dm-base-panel')
+    expect(panel).not.toBeNull()
+    expect(panel!.textContent).toContain('Platform core')
+    expect(panel!.textContent).toContain('dm-v3')
+    expect(panel!.textContent).toContain('platform_user')
+    // read-only — no editable field inside the base panel
+    expect(panel!.querySelector('input:not([type="file"])')).toBeNull()
+    expect(panel!.querySelector('textarea')).toBeNull()
+  })
 })

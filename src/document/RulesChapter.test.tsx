@@ -62,3 +62,49 @@ describe('RulesChapter — full-width rule cards', () => {
       .filter(b => b.textContent?.includes('+ Add rule'))).toHaveLength(1)
   })
 })
+
+describe('RulesChapter — base rules foundation', () => {
+  it('shows the embedded base rules as a read-only foundation', () => {
+    useSdd.getState().loadSample('order')
+    useSdd.getState().setBaseRules({
+      title: 'Platform core',
+      version: 'rules-v7',
+      content: [{ id: 'base-rule', ref: 'BR-90', description: 'Every platform user has a verified email.', source: 'Compliance' }],
+    })
+    const { container } = render(<RulesChapter />)
+    const panel = container.querySelector('.base-panel')
+    expect(panel).not.toBeNull()
+    expect(panel!.textContent).toContain('Platform core')
+    expect(panel!.textContent).toContain('rules-v7')
+    expect(panel!.textContent).toContain('BR-90')
+    // the base is read-only — no editable field inside the base panel
+    expect(panel!.querySelector('textarea')).toBeNull()
+    expect(panel!.querySelector('input:not([type="file"])')).toBeNull()
+    // re-sync and clear affordances
+    const labels = Array.from(panel!.querySelectorAll('button')).map(b => b.textContent)
+    expect(labels.some(t => t?.includes('Re-sync'))).toBe(true)
+    expect(labels.some(t => t?.includes('Clear'))).toBe(true)
+  })
+
+  it('offers to embed base rules when the document has none', () => {
+    useSdd.getState().loadSample('order')
+    const { container } = render(<RulesChapter />)
+    const bar = container.querySelector('.base-set-bar')
+    expect(bar).not.toBeNull()
+    expect(Array.from(bar!.querySelectorAll('button')).some(b => b.textContent?.includes('Set base rules'))).toBe(true)
+    expect(container.querySelector('.base-panel')).toBeNull()
+  })
+
+  it('clears the base rules foundation', () => {
+    useSdd.getState().loadSample('order')
+    useSdd.getState().setBaseRules({
+      title: 'Platform core', version: 'v1',
+      content: [{ id: 'r', ref: 'BR-90', description: '', source: '' }],
+    })
+    const { container } = render(<RulesChapter />)
+    const clearButton = Array.from(container.querySelectorAll('.base-panel button'))
+      .find(b => b.textContent?.includes('Clear'))!
+    fireEvent.click(clearButton)
+    expect(useSdd.getState().doc.base?.rules).toBeUndefined()
+  })
+})

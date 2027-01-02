@@ -1,5 +1,6 @@
 import { useSdd } from '../store'
 import { StartHere } from './StartHere'
+import { useBaseLoader } from '../useBaseLoader'
 
 /**
  * Chapter 6 — structured functional rules, aligned with the my-sdd Business
@@ -18,6 +19,9 @@ export function RulesChapter() {
   const moveRule = useSdd(s => s.moveRule)
   const useCases = useSdd(s => s.doc.useCases)
   const issues = useSdd(s => s.issues)
+  const baseRulesLayer = useSdd(s => s.doc.base?.rules)
+  const clearBaseRules = useSdd(s => s.clearBaseRules)
+  const { fileRef, open: openBase, onFile: onBaseFile } = useBaseLoader('rules')
 
   // Cross-chapter verification results about chapter 6 (errors/warnings only —
   // info notes live in the document check, top bar).
@@ -40,6 +44,45 @@ export function RulesChapter() {
           {issue.severity === 'error' ? '⛔' : '⚠'} {issue.message}
         </div>
       ))}
+
+      {baseRulesLayer ? (
+        <section className="base-panel">
+          <header className="base-panel-header">
+            <span className="base-panel-title">
+              Base rules — <strong>{baseRulesLayer.title}</strong>
+              <span className="base-version" title="The base revision this snapshot was synced against">version {baseRulesLayer.version}</span>
+              {baseRulesLayer.source && <span className="hint"> · {baseRulesLayer.source}</span>}
+            </span>
+            <span className="spacer" />
+            <button onClick={openBase} title="Replace the base rules with another document's chapter 6">Re-sync…</button>
+            <button className="danger" onClick={clearBaseRules} title="Remove the base rules from this document">Clear</button>
+          </header>
+          <div className="base-rules-list">
+            {baseRulesLayer.content.map(rule => {
+              const exercised = exercisedBy(rule.ref)
+              return (
+                <div className="base-rule" key={rule.id}>
+                  <span className="base-rule-ref">{rule.ref}</span>
+                  <span className="base-rule-body">
+                    {rule.description}
+                    {rule.source && <span className="hint"> — Source: {rule.source}</span>}
+                    {exercised.length > 0 && <span className="hint"> — Exercised by {exercised.join(', ')}</span>}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+          <p className="hint">
+            Read-only — these rules belong to the base spec. Use cases (chapter 3) can reference them under "rules exercised".
+          </p>
+        </section>
+      ) : (
+        <div className="base-set-bar">
+          <span className="hint">Shared foundations? Embed the base rules so use cases can reference them.</span>
+          <button onClick={openBase}>Set base rules…</button>
+        </div>
+      )}
+      <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={onBaseFile} />
 
       <div className="rules-list">
         {rules.map((rule, index) => {

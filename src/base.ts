@@ -1,4 +1,4 @@
-import type { DataModel, DocumentModel, FunctionalRule } from './types'
+import type { BaseLayer, DataModel, DocumentModel, FunctionalRule } from './types'
 
 /**
  * Helpers for the optional **base** foundations a document can embed — the
@@ -52,4 +52,33 @@ export function allRuleRefs(doc: DocumentModel): Set<string> {
     if (ref) refs.add(ref)
   }
   return refs
+}
+
+/**
+ * Build a base layer from another SDD document — the "Set base…" flow. The
+ * base content is the source document's chapter 2 (data model) or chapter 6
+ * (rules); the two layers are versioned independently.
+ *
+ * The source document carries no revision of its own, so the version defaults
+ * to the sync date — a sortable identifier of "the base as of this day". The
+ * analyst can re-sync when the base spec is updated.
+ */
+function baseMeta(source: DocumentModel, filename: string): Pick<BaseLayer<never>, 'title' | 'version' | 'syncedAt' | 'source'> {
+  const now = new Date()
+  return {
+    title: source.title.trim() || 'Base spec',
+    version: now.toISOString().slice(0, 10),
+    syncedAt: now.toISOString(),
+    source: filename || undefined,
+  }
+}
+
+/** Embed the source document's data model as this document's base data model. */
+export function baseDataModelFromDocument(source: DocumentModel, filename = ''): BaseLayer<DataModel> {
+  return { ...baseMeta(source, filename), content: source.datamodel }
+}
+
+/** Embed the source document's functional rules as this document's base rules. */
+export function baseRulesFromDocument(source: DocumentModel, filename = ''): BaseLayer<FunctionalRule[]> {
+  return { ...baseMeta(source, filename), content: source.rules }
 }

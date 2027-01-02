@@ -630,6 +630,47 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; outline-
   line-height: 1.55; min-height: 0;
 }
 
+/* ---------- optional base foundations (embedded, read-only) ---------- */
+/* Big projects share a base data model / base functional rules across their
+   business parts. The base layers are read-only snapshots — a muted card with
+   a left accent so they read as "foundation", not editable content. */
+.base-panel, .dm-base-panel {
+  background: #f8fafc; border: 1px solid #e2e8f0; border-left: 3px solid #64748b;
+  border-radius: 12px; padding: 14px 16px; margin-bottom: 14px;
+}
+.base-panel-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.base-panel-title { font-size: 13px; color: #334155; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.base-version {
+  font-size: 11px; font-weight: 700; color: #475569; background: #e2e8f0;
+  border-radius: 10px; padding: 2px 8px; white-space: nowrap;
+}
+.base-rules-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.base-rule {
+  display: flex; gap: 10px; align-items: baseline; background: #fff;
+  border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px;
+}
+.base-rule-ref { font-weight: 700; color: #1d4ed8; flex-shrink: 0; font-size: 12.5px; }
+.base-rule-body { font-size: 13px; color: #334155; line-height: 1.5; }
+.base-set-bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 14px; padding: 10px 14px; background: #f8fafc;
+  border: 1px dashed #cbd5e1; border-radius: 12px;
+}
+.dm-base-panel { margin-bottom: 0; }
+.base-entities { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+.base-entity { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; }
+.base-entity-name { font-weight: 700; color: #1d4ed8; font-size: 13px; margin-bottom: 4px; }
+.base-entity-attrs { margin: 0; padding-left: 18px; font-size: 12px; color: #475569; line-height: 1.6; }
+.base-pk {
+  font-size: 10px; font-weight: 700; color: #2e7d32; background: #e8f5e9;
+  border-radius: 8px; padding: 1px 6px; margin-left: 6px;
+}
+.base-empty { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.base-tab-dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: #16a34a; margin-left: 6px; vertical-align: middle;
+}
+
 /* ---------- chapter 7: the independent petri model ---------- */
 
 /* enabled transition during the firing simulation — click to fire */

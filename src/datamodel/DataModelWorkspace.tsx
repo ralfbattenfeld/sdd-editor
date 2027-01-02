@@ -9,6 +9,7 @@ import { DataModelCanvas } from './DataModelCanvas'
 import { DataModelInspector } from './DataModelInspector'
 import { DataModelSourcePanel } from './DataModelSourcePanel'
 import { DataModelIssuesPanel } from './DataModelIssuesPanel'
+import { DataModelBasePanel } from './DataModelBasePanel'
 
 const PANEL_HEIGHT_KEY = 'sdd-editor-prototype:datamodel-side-height'
 const MIN_HEIGHT = 160
@@ -24,7 +25,7 @@ function readSaved(key: string, fallback: number, min: number, max: number): num
   return saved >= min && saved <= max ? saved : fallback
 }
 
-type PanelTab = 'inspector' | 'source' | 'issues'
+type PanelTab = 'inspector' | 'source' | 'issues' | 'base'
 
 /** Does this content look like SQL DDL rather than DBML? */
 function looksLikeSql(text: string, filename: string): boolean {
@@ -52,6 +53,7 @@ export function DataModelWorkspace() {
   const addRelationship = useSdd(s => s.addRelationship)
   const autoLayoutDataModel = useSdd(s => s.autoLayoutDataModel)
   const replaceDataModel = useSdd(s => s.replaceDataModel)
+  const hasBaseDataModel = useSdd(s => !!s.doc.base?.dataModel)
 
   const [panelTab, setPanelTab] = useState<PanelTab>('inspector')
   const [panelHeight, setPanelHeight] = useState<number>(() =>
@@ -204,6 +206,15 @@ export function DataModelWorkspace() {
               </span>
             )}
           </button>
+          <button
+            role="tab"
+            aria-selected={panelTab === 'base'}
+            className={panelTab === 'base' ? 'active' : ''}
+            onClick={() => setPanelTab('base')}
+            title={hasBaseDataModel ? 'The embedded base data model — read-only context' : 'Embed a base data model this spec builds on'}
+          >
+            Base{hasBaseDataModel && <span className="base-tab-dot" aria-hidden="true" />}
+          </button>
         </div>
         <button onClick={() => fileInputRef.current?.click()} title="Import a .dbml file, or a SQL DDL script (CREATE TABLE …) — converts through DBML">
           Import…
@@ -254,6 +265,7 @@ export function DataModelWorkspace() {
           {panelTab === 'inspector' && <DataModelInspector />}
           {panelTab === 'source' && <DataModelSourcePanel />}
           {panelTab === 'issues' && <DataModelIssuesPanel />}
+          {panelTab === 'base' && <DataModelBasePanel />}
         </aside>
       </div>
     </div>
