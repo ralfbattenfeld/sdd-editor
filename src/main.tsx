@@ -1,8 +1,13 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { initTheme } from './theme'
 import '@xyflow/react/dist/style.css'
 import './styles.css'
+
+// The stored appearance theme lands on <html> before the first paint, so the
+// page never flashes the wrong palette.
+initTheme()
 
 /**
  * Error boundary: a crash inside the tree shows a readable message instead of
@@ -24,7 +29,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { err
       return (
         <div style={{ maxWidth: 640, margin: '80px auto', fontFamily: 'monospace', fontSize: 13 }}>
           <h2 style={{ fontFamily: 'sans-serif' }}>The editor crashed</h2>
-          <pre style={{ background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 8, padding: 12, whiteSpace: 'pre-wrap' }}>
+          <pre style={{ background: 'var(--danger-soft, #fef2f2)', border: '1px solid var(--danger-border, #fca5a5)', borderRadius: 8, padding: 12, whiteSpace: 'pre-wrap' }}>
             {String(this.state.error)}
           </pre>
           <p>

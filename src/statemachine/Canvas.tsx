@@ -129,9 +129,9 @@ function CanvasInner() {
         label: transitionLabel(t) || undefined,
         selected: t.id === selectedTransitionId,
         className: classes.length > 0 ? classes.join(' ') : undefined,
-        markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18, color: '#64748b' },
-        labelStyle: { fontSize: 11, fill: '#334155' },
-        labelBgStyle: { fill: '#ffffff', fillOpacity: 0.92 },
+        markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18, color: 'var(--text-3)' },
+        labelStyle: { fontSize: 11, fill: 'var(--text-2)' },
+        labelBgStyle: { fill: 'var(--surface)', fillOpacity: 0.92 },
       }
     }))
   }, [machine, sev, selectedTransitionId, sim.running, sim.currentStateId, sim.lastTransitionId])
@@ -223,15 +223,15 @@ function CanvasInner() {
         maxZoom={2.5}
         deleteKeyCode={null}
       >
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="#cbd5e1" />
+        <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
         <Controls showInteractive={false} />
         <MiniMap
           pannable
           zoomable
           nodeColor={n => {
-            if (n.type === 'start') return '#334155'
+            if (n.type === 'start') return 'var(--node-border)'
             const d = n.data as unknown as StateData
-            return d.severity === 'error' ? '#e5484d' : d.severity === 'warning' ? '#f59e0b' : '#3b82f6'
+            return d.severity === 'error' ? 'var(--danger)' : d.severity === 'warning' ? 'var(--warn)' : 'var(--accent-bright)'
           }}
         />
       </ReactFlow>

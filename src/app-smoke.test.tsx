@@ -93,6 +93,23 @@ describe('App smoke', () => {
     confirm.mockRestore()
   })
 
+  it('switches the appearance theme from the top bar', () => {
+    localStorage.clear()
+    const { container } = render(<App />)
+    const select = container.querySelector<HTMLSelectElement>('select[aria-label="Appearance"]')
+    expect(select).not.toBeNull()
+    expect(Array.from(select!.options).map(o => o.textContent)).toEqual(['Light', 'Dark', 'Darcula Light', 'Darcula Dark'])
+    // the fresh app runs Light, on <html> …
+    expect(document.documentElement.dataset.theme).toBe('light')
+    // … and picking a palette moves the attribute and persists the choice.
+    fireEvent.change(select!, { target: { value: 'darcula-dark' } })
+    expect(document.documentElement.dataset.theme).toBe('darcula-dark')
+    expect(localStorage.getItem('sdd-editor-prototype:theme')).toBe('darcula-dark')
+    // back to Light, so the other tests in this file start clean
+    fireEvent.change(select!, { target: { value: 'light' } })
+    expect(document.documentElement.dataset.theme).toBe('light')
+  })
+
   it('shows a status dot per sidebar chapter', () => {
     localStorage.clear()
     useSdd.getState().loadSample('order')

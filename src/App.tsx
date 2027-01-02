@@ -1,7 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { SAMPLES, useSdd } from './store'
 import type { SampleId } from './store'
+import { applyTheme, loadTheme, saveTheme, THEMES } from './theme'
+import type { ThemeId } from './theme'
 import type { ChapterId } from './types'
 import { importDocument } from './serialization'
 import { ChapterEditor } from './document/ChapterEditor'
@@ -50,6 +52,13 @@ export default function App() {
   // The sample picker is a momentary action, not a state: it always falls back
   // to the placeholder option after a choice (confirmed or cancelled).
   const [sampleChoice, setSampleChoice] = useState('')
+  // The appearance theme: Light, Dark, or the Darcula pair. The choice is
+  // browser chrome, not document — it persists on its own localStorage key.
+  const [theme, setTheme] = useState<ThemeId>(loadTheme)
+  // The palette follows the state: on mount (main.tsx applies the stored
+  // theme before the first paint; this keeps any other entry point honest)
+  // and on every change.
+  useEffect(() => { applyTheme(theme) }, [theme])
 
   const errorCount = issues.filter(i => i.severity === 'error').length
   const warningCount = issues.filter(i => i.severity === 'warning').length
@@ -118,6 +127,21 @@ export default function App() {
           <option value="" disabled>Sample…</option>
           {SAMPLES.map(s => (
             <option key={s.id} value={s.id}>{s.label}</option>
+          ))}
+        </select>
+        <select
+          className="theme-select"
+          aria-label="Appearance"
+          title="Appearance — Light, Dark, or the Darcula pair from the JetBrains IDEs"
+          value={theme}
+          onChange={e => {
+            const id = e.target.value as ThemeId
+            setTheme(id)
+            saveTheme(id)
+          }}
+        >
+          {THEMES.map(t => (
+            <option key={t.id} value={t.id}>{t.label}</option>
           ))}
         </select>
         <input ref={fileInputRef} type="file" accept="application/json,.json,.md,.markdown,.adoc,.txt" hidden onChange={onFileChosen} />

@@ -105,12 +105,27 @@ work you want to keep, export it first (*Export…* → *Document JSON*).
 === The screen at a glance
 
 * *Top bar* — the document title, the *Document check* button (the referee: open issues and the suggested
-  *next step*), *🗺 Coupling map*, *Export…*, *Load…* and the *Sample…* selector.
+  *next step*), *🗺 Coupling map*, *Export…*, *Load…*, the *Sample…* selector and the *appearance* selector.
 * *Chapter sidebar* — the seven chapters, each with a *status dot*: grey (no content yet), green (content,
   no open issues), amber (open issues to resolve).
 * *Workspace* — the active chapter: its canvas/tables, a bottom panel, and chapter-specific toolbar actions.
 
 image::images/01-overview.png[The editor with the kitchensink sample loaded — top bar, chapter sidebar with status dots, chapter 1,700]
+
+=== Appearance
+
+The selector at the right end of the top bar switches the whole editor between four palettes:
+
+* *Light* — the default: white surfaces on a cool grey page, blue accent.
+* *Dark* — the same layout in slate dark, for night-time authoring.
+* *Darcula Light* / *Darcula Dark* — the JetBrains IDE palette: charcoal panels and the steel-blue
+  accent of Darcula, with its syntax colours (olive green, dark amber, keyword orange) as the
+  status colours. *Darcula Dark* is the IDE's own dark theme; *Darcula Light* reads the same
+  palette on light paper.
+
+The choice is kept per browser (its own storage key, next to the document) and survives reloads.
+It changes the editor's chrome only — exported documents, PlantUML sources and the rendered
+diagrams keep their own colours.
 
 === Autosave — and keeping a copy
 

@@ -91,12 +91,12 @@ const nodeTypes = {
 }
 
 const EDGE_STYLE = {
-  valid: { stroke: '#16a34a', strokeWidth: 2 },
-  dangling: { stroke: '#e5484d', strokeWidth: 2, strokeDasharray: '6 4' },
+  valid: { stroke: 'var(--ok)', strokeWidth: 2 },
+  dangling: { stroke: 'var(--danger)', strokeWidth: 2, strokeDasharray: '6 4' },
 }
 const EDGE_MARKER = {
-  valid: { type: MarkerType.ArrowClosed, color: '#16a34a', width: 16, height: 16 },
-  dangling: { type: MarkerType.ArrowClosed, color: '#e5484d', width: 16, height: 16 },
+  valid: { type: MarkerType.ArrowClosed, color: 'var(--ok)', width: 16, height: 16 },
+  dangling: { type: MarkerType.ArrowClosed, color: 'var(--danger)', width: 16, height: 16 },
 }
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
@@ -298,9 +298,9 @@ export function CouplingMap({ onClose, onOpenCheck }: { onClose: () => void; onO
         <div className="cpl-legend">
           <span><span className="swatch" /> valid reference</span>
           <span><span className="swatch dangling" /> dangling → missing entity</span>
-          <span><span className="dot" style={{ background: '#16a34a' }} /> consistent</span>
-          <span><span className="dot" style={{ background: '#f59e0b' }} /> warning</span>
-          <span><span className="dot" style={{ background: '#e5484d' }} /> error</span>
+          <span><span className="dot" style={{ background: 'var(--ok)' }} /> consistent</span>
+          <span><span className="dot" style={{ background: 'var(--warn)' }} /> warning</span>
+          <span><span className="dot" style={{ background: 'var(--danger)' }} /> error</span>
           <span><span className="cpl-chip">note</span> info</span>
           <span className="hint">click a node to jump to its chapter · scroll pans · Ctrl/⌘+scroll zooms</span>
         </div>

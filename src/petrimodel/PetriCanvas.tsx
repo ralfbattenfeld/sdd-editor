@@ -165,8 +165,8 @@ function PetriCanvasInner() {
         id: `in-${t.id}-${i}`,
         source: placeId,
         target: t.id,
-        style: { stroke: '#94a3b8', strokeWidth: 1.5 },
-        markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color: '#94a3b8' },
+        style: { stroke: 'var(--edge)', strokeWidth: 1.5 },
+        markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color: 'var(--edge)' },
       })
     })
     t.output.forEach((placeId, i) => {
@@ -174,8 +174,8 @@ function PetriCanvasInner() {
         id: `out-${t.id}-${i}`,
         source: t.id,
         target: placeId,
-        style: { stroke: '#94a3b8', strokeWidth: 1.5 },
-        markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color: '#94a3b8' },
+        style: { stroke: 'var(--edge)', strokeWidth: 1.5 },
+        markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color: 'var(--edge)' },
       })
     })
   }

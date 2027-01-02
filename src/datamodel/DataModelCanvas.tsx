@@ -212,19 +212,19 @@ function DataModelCanvasInner() {
         target: rel.toEntity,
         selected,
         label: CARDINALITY_LABEL[rel.cardinality],
-        labelStyle: { fontSize: 11, fontWeight: 700, fill: selected ? '#1d4ed8' : '#475569' },
-        labelBgStyle: { fill: '#ffffff', fillOpacity: 0.9 },
+        labelStyle: { fontSize: 11, fontWeight: 700, fill: selected ? 'var(--accent-text)' : 'var(--text-2)' },
+        labelBgStyle: { fill: 'var(--surface)', fillOpacity: 0.9 },
         labelBgPadding: [4, 2] as [number, number],
         labelBgBorderRadius: 4,
         style: {
-          stroke: severity === 'error' ? '#e5484d' : selected ? '#1d4ed8' : '#94a3b8',
+          stroke: severity === 'error' ? 'var(--danger)' : selected ? 'var(--accent)' : 'var(--edge)',
           strokeWidth: selected ? 2.5 : 1.5,
         },
         markerEnd: {
           type: MarkerType.ArrowClosed,
           width: 12,
           height: 12,
-          color: severity === 'error' ? '#e5484d' : selected ? '#1d4ed8' : '#94a3b8',
+          color: severity === 'error' ? 'var(--danger)' : selected ? 'var(--accent)' : 'var(--edge)',
         },
       }
     })
