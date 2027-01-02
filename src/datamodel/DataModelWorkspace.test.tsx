@@ -237,4 +237,24 @@ describe('Data Model workspace (chapter 2)', () => {
     fireEvent.click(container.querySelector('.dm-legend-close')!)
     expect(container.querySelector('.dm-legend')).toBeNull()
   })
+
+  it('reorders attributes in the inspector with the up/down buttons', () => {
+    const { container } = render(<App />)
+    openChapter2(container)
+    // open the first entity (customer) in the inspector
+    fireEvent.click(container.querySelector('.dm-entity')!)
+    const aside = container.querySelector('aside')!
+    const order = () => useSdd.getState().doc.datamodel.entities[0].attributes.map(a => a.name)
+    expect(order()).toEqual(['id', 'name', 'email'])
+
+    // the first row's up button is disabled — there is nothing above it
+    const ups = aside.querySelectorAll('button[aria-label="Move attribute up"]')
+    expect((ups[0] as HTMLButtonElement).disabled).toBe(true)
+
+    // move the first attribute down, then back up with the second row's up button
+    fireEvent.click(aside.querySelector('button[aria-label="Move attribute down"]')!)
+    expect(order()).toEqual(['name', 'id', 'email'])
+    fireEvent.click(aside.querySelectorAll('button[aria-label="Move attribute up"]')[1])
+    expect(order()).toEqual(['id', 'name', 'email'])
+  })
 })

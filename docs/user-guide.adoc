@@ -174,7 +174,8 @@ not the editing surface.
 
 * *+ Entity* / *+ Relationship* in the toolbar (a relationship needs two entities).
 * The *inspector* edits the selection: entities (name, description), attributes (name, type, default as a
-  DBML literal, pk / not null / unique / increment flags, description) and relationships (cardinality,
+  DBML literal, pk / not null / unique / increment flags, description — and *↑ / ↓* reorder the columns,
+  the order travels as the column order in the DBML export) and relationships (cardinality,
   endpoint entities + columns — changing an entity re-picks its column automatically).
 * *Adding a relationship creates the FK column* on the many side (reusing an existing `<entity>_id` when it
   is there), typed like the referenced key — you never type FK columns by hand.

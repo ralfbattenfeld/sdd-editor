@@ -213,6 +213,24 @@ describe('document store', () => {
     expect(posOf('x')).toEqual(gridSlot(3))
   })
 
+  it('moves attributes up and down within their entity', () => {
+    const entityId = useSdd.getState().doc.datamodel.entities[0].id
+    const [a, b, c] = useSdd.getState().doc.datamodel.entities[0].attributes
+    const order = () => useSdd.getState().doc.datamodel.entities[0].attributes.map(x => x.id)
+
+    // move the first one down …
+    useSdd.getState().moveAttribute(entityId, a.id, 1)
+    expect(order()).toEqual([b.id, a.id, c.id])
+    // … and back up again (a now sits at index 1)
+    useSdd.getState().moveAttribute(entityId, a.id, -1)
+    expect(order()).toEqual([a.id, b.id, c.id])
+
+    // the boundaries are no-ops
+    useSdd.getState().moveAttribute(entityId, a.id, -1)
+    useSdd.getState().moveAttribute(entityId, c.id, 1)
+    expect(order()).toEqual([a.id, b.id, c.id])
+  })
+
   it('selects an enum exclusively — issue navigation lands on its box', () => {
     useSdd.getState().addEnum()
     const enumId = useSdd.getState().doc.datamodel.enums![0].id

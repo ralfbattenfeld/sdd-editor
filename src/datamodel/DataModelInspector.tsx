@@ -21,7 +21,12 @@ const CARDINALITIES: { value: DataModelCardinality; label: string }[] = [
   { value: 'many-to-many', label: 'many-to-many (N:M) — junction table in the physical design' },
 ]
 
-function AttributeEditor({ attr }: { attr: DataModelAttribute }) {
+function AttributeEditor({ attr, index, total, onMove }: {
+  attr: DataModelAttribute
+  index: number
+  total: number
+  onMove: (direction: -1 | 1) => void
+}) {
   const updateAttribute = useSdd(s => s.updateAttribute)
   const removeAttribute = useSdd(s => s.removeAttribute)
   const set = (patch: Partial<DataModelAttribute>) => updateAttribute(attr.id, patch)
@@ -48,6 +53,22 @@ function AttributeEditor({ attr }: { attr: DataModelAttribute }) {
           aria-label="Default value (DBML literal)"
           title="The default as a DBML literal — strings quoted, expressions in backticks"
         />
+        <button
+          title="Move attribute up"
+          aria-label="Move attribute up"
+          disabled={index === 0}
+          onClick={() => onMove(-1)}
+        >
+          ↑
+        </button>
+        <button
+          title="Move attribute down"
+          aria-label="Move attribute down"
+          disabled={index === total - 1}
+          onClick={() => onMove(1)}
+        >
+          ↓
+        </button>
         <button title="Remove attribute" onClick={() => removeAttribute(attr.id)}>✕</button>
       </div>
       <div className="dm-attr-flags">
@@ -84,6 +105,7 @@ function EntityInspector({ entityId }: { entityId: string }) {
   const removeEntity = useSdd(s => s.removeEntity)
   const addAttribute = useSdd(s => s.addAttribute)
   const addRelationship = useSdd(s => s.addRelationship)
+  const moveAttribute = useSdd(s => s.moveAttribute)
 
   if (!entity) return null
   return (
@@ -113,8 +135,14 @@ function EntityInspector({ entityId }: { entityId: string }) {
       </label>
 
       <h3>Attributes</h3>
-      {entity.attributes.map(attr => (
-        <AttributeEditor key={attr.id} attr={attr} />
+      {entity.attributes.map((attr, index) => (
+        <AttributeEditor
+          key={attr.id}
+          attr={attr}
+          index={index}
+          total={entity.attributes.length}
+          onMove={direction => moveAttribute(entity.id, attr.id, direction)}
+        />
       ))}
       <div className="dm-inspector-actions">
         <button onClick={() => addAttribute(entity.id)}>+ Add attribute</button>

@@ -303,6 +303,8 @@ export interface SddStore {
   addAttribute(entityId: string): void
   updateAttribute(attrId: string, patch: Partial<Omit<DataModelAttribute, 'id'>>): void
   removeAttribute(attrId: string): void
+  /** Reorder an attribute within its entity — `direction` is -1 (up) / +1 (down). */
+  moveAttribute(entityId: string, attrId: string, direction: -1 | 1): void
   /**
    * Connect two entities. The FK column lands on the many side (the second
    * endpoint for one-to-one) — reusing an existing `<entity>_id` attribute or
@@ -983,6 +985,23 @@ export const useSdd = create<SddStore>()((set, get) => {
         ...dm,
         entities: dm.entities.map(e => ({ ...e, attributes: e.attributes.filter(a => a.id !== attrId) })),
         relationships: dm.relationships.filter(r => r.fromAttr !== attrId && r.toAttr !== attrId),
+      })),
+
+    // The order travels as the column order in the DBML export — moving an
+    // attribute moves the column. Out-of-range moves are no-ops.
+    moveAttribute: (entityId, attrId, direction) =>
+      withDataModel(dm => ({
+        ...dm,
+        entities: dm.entities.map(e => {
+          if (e.id !== entityId) return e
+          const index = e.attributes.findIndex(a => a.id === attrId)
+          const target = index + direction
+          if (index < 0 || target < 0 || target >= e.attributes.length) return e
+          const attributes = [...e.attributes]
+          const [attr] = attributes.splice(index, 1)
+          attributes.splice(target, 0, attr)
+          return { ...e, attributes }
+        }),
       })),
 
     addRelationship: (fromEntityId, toEntityId, cardinality = 'many-to-one') => {
