@@ -63,6 +63,26 @@ function badgesOf(attr: DataModelAttribute, isFk: boolean): string[] {
   return badges
 }
 
+/** A box's top-left corner, as stored on the entity's canvas position. */
+interface BoxPos { x: number; y: number }
+
+/**
+ * The handles an edge uses between two boxes: every endpoint anchors on the
+ * side facing its partner — right→left when the partner sits to the right
+ * (a left-column table's line leaves rightwards), left→right when it sits to
+ * the left (a rightmost table's line anchors leftwards), and bottom/top when
+ * the boxes are stacked in the same column. The dominant axis decides, so a
+ * diagonal pair still connects on the side that reads straight.
+ */
+export function edgeHandleSides(from: BoxPos, to: BoxPos): { source: string; target: string } {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx >= 0 ? { source: 's-r', target: 't-l' } : { source: 's-l', target: 't-r' }
+  }
+  return dy >= 0 ? { source: 's-b', target: 't-t' } : { source: 's-t', target: 't-b' }
+}
+
 function EntityNodeView({ data, selected }: NodeProps) {
   const d = data as unknown as EntityData
   return (
@@ -70,7 +90,17 @@ function EntityNodeView({ data, selected }: NodeProps) {
       className={`dm-entity${d.severity === 'error' ? ' sev-error' : d.severity === 'warning' ? ' sev-warning' : ''}${selected ? ' selected' : ''}`}
       title={d.note || d.name}
     >
-      <Handle type="target" position={Position.Left} />
+      {/* One source and one target handle per side: an edge anchors on the
+          side facing its partner (edgeHandleSides), so a relationship to a
+          box on the left leaves leftwards instead of looping round the box. */}
+      <Handle id="s-l" type="source" position={Position.Left} />
+      <Handle id="s-r" type="source" position={Position.Right} />
+      <Handle id="s-t" type="source" position={Position.Top} />
+      <Handle id="s-b" type="source" position={Position.Bottom} />
+      <Handle id="t-l" type="target" position={Position.Left} />
+      <Handle id="t-r" type="target" position={Position.Right} />
+      <Handle id="t-t" type="target" position={Position.Top} />
+      <Handle id="t-b" type="target" position={Position.Bottom} />
       <div className="dm-entity-head">{d.name || '(unnamed)'}</div>
       {d.attributes.map(attr => (
         <div className="dm-attr-row" key={attr.id} title={attr.note || undefined}>
@@ -84,7 +114,6 @@ function EntityNodeView({ data, selected }: NodeProps) {
         </div>
       ))}
       {d.attributes.length === 0 && <div className="dm-attr-empty">no attributes yet</div>}
-      <Handle type="source" position={Position.Right} />
     </div>
   )
 }
@@ -206,10 +235,16 @@ function DataModelCanvasInner() {
     .map(rel => {
       const severity = severityById.get(rel.id) ?? null
       const selected = rel.id === selectedRelationshipId
+      // The edge anchors on the side of each box facing its partner.
+      const from = datamodel.entities.find(e => e.id === rel.fromEntity)!.position
+      const to = datamodel.entities.find(e => e.id === rel.toEntity)!.position
+      const sides = edgeHandleSides(from, to)
       return {
         id: rel.id,
         source: rel.fromEntity,
         target: rel.toEntity,
+        sourceHandle: sides.source,
+        targetHandle: sides.target,
         selected,
         label: CARDINALITY_LABEL[rel.cardinality],
         labelStyle: { fontSize: 11, fontWeight: 700, fill: selected ? 'var(--accent-text)' : 'var(--text-2)' },

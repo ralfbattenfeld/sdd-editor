@@ -3,6 +3,7 @@ import { act, fireEvent, render } from '@testing-library/react'
 import App from '../App'
 import { useSdd } from '../store'
 import { sampleDocument } from '../sample'
+import { edgeHandleSides } from './DataModelCanvas'
 
 /**
  * Chapter-2 workspace smoke test — the sample data model must render on the
@@ -256,5 +257,17 @@ describe('Data Model workspace (chapter 2)', () => {
     expect(order()).toEqual(['name', 'id', 'email'])
     fireEvent.click(aside.querySelectorAll('button[aria-label="Move attribute up"]')[1])
     expect(order()).toEqual(['id', 'name', 'email'])
+  })
+})
+
+describe('edgeHandleSides', () => {
+  it('anchors every endpoint on the side facing its partner', () => {
+    // partner to the right: the line leaves rightwards and enters leftwards
+    expect(edgeHandleSides({ x: 0, y: 0 }, { x: 320, y: 40 })).toEqual({ source: 's-r', target: 't-l' })
+    // partner to the left: the line leaves leftwards and enters rightwards
+    expect(edgeHandleSides({ x: 320, y: 40 }, { x: 0, y: 0 })).toEqual({ source: 's-l', target: 't-r' })
+    // stacked in the same column: bottom meets top
+    expect(edgeHandleSides({ x: 0, y: 0 }, { x: 8, y: 320 })).toEqual({ source: 's-b', target: 't-t' })
+    expect(edgeHandleSides({ x: 8, y: 320 }, { x: 0, y: 0 })).toEqual({ source: 's-t', target: 't-b' })
   })
 })
