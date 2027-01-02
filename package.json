@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "docs:pdf": "sh scripts/build-user-guide-pdf.sh",
     "generate:samples": "esbuild scripts/generate-samples.ts --bundle --platform=node --format=esm --external:jsdom --outfile=scripts/.generate-samples.mjs --log-level=warning && node scripts/.generate-samples.mjs",
     "convert:ptp-pub": "esbuild scripts/convert-ptp-pub.ts --bundle --platform=node --format=esm --external:jsdom --outfile=scripts/.convert-ptp-pub.mjs --log-level=warning && node scripts/.convert-ptp-pub.mjs",
     "build:skill": "esbuild scripts/sdd-cli.ts --bundle --platform=node --format=esm --outfile=.agents/skills/sdd-document/scripts/sdd.mjs --log-level=warning && node .agents/skills/sdd-document/scripts/sdd.mjs inspect samples/order-lifecycle.json > /dev/null"

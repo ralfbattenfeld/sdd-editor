@@ -34,6 +34,8 @@ jobs:
             echo "::error::.agents/skills/sdd-document/scripts/sdd.mjs is stale — run npm run build:skill and commit the result."
             exit 1
           fi
+      - name: Ship the user guide PDF with the site
+        run: cp docs/user-guide.pdf dist/user-guide.pdf 2>/dev/null || echo 'No PDF committed yet — skipping.'
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

@@ -10,7 +10,8 @@ from every transition to the use case and test case that own it.
 > Prototype / spike — not production software. Everything is client-side; the
 > document is persisted in the browser's localStorage.
 
-> 📖 **New here?** The detailed [User Guide](docs/user-guide.adoc) walks through the
+> 📖 **New here?** The detailed [User Guide](docs/user-guide.adoc) (also as
+> [PDF](docs/user-guide.pdf)) walks through the
 > editor chapter by chapter — authoring, verification, simulation, the coupling map,
 > import/export and the conventions the document lives by.
 
@@ -511,12 +512,14 @@ src/
 scripts/
 ├── generate-samples.ts # writes samples/ from the two sample builders (npm run generate:samples)
 ├── convert-ptp-pub.ts  # converts a PTP-PUB bundle into a loadable document (npm run convert:ptp-pub)
+├── build-user-guide-pdf.sh # renders docs/user-guide.pdf in a container (npm run docs:pdf)
 └── sdd-cli.ts          # the contract CLI (inspect / diff) — bundled into the skill by npm run build:skill
 
 samples/               # the two sample documents as loadable files (JSON + Markdown each)
 
 docs/
-└── user-guide.adoc    # the detailed user guide (linked from the top of this README)
+├── user-guide.adoc    # the detailed user guide (linked from the top of this README)
+└── user-guide.pdf     # its PDF — rebuilt and committed by .github/workflows/user-guide-pdf.yml
 
 .agents/skills/sdd-document/
 ├── SKILL.md           # the agent workflow: inspect, read, track updates, produce traceable output
