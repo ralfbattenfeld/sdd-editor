@@ -501,6 +501,7 @@ export const useSdd = create<SddStore>()((set, get) => {
         ref: nextRef(rules.map(r => r.ref), 'BR'),
         description: '',
         source: '',
+        dataModelRefs: [],
       }
       commit({ ...get().doc, rules: [...rules, rule] })
     },

@@ -1,6 +1,6 @@
 import { validateDataModel, validateMachine } from './validation'
 import { analyzePetri } from './petrianalysis'
-import { allRuleRefs, baseEntityNames, baseRuleRefs } from './base'
+import { allRuleRefs, baseEntityNames, baseRuleRefs, resolveDataModelRef } from './base'
 import type { DocumentModel, Issue, IssueSeverity, UseCase } from './types'
 
 /**
@@ -19,6 +19,9 @@ import type { DocumentModel, Issue, IssueSeverity, UseCase } from './types'
  *  - functional rules: unique refs, every business rule (BR-) is exercised by
  *    at least one use case (other prefixes, e.g. NFR-, are review notes); a
  *    local rule must not reuse a reference the base rules already define;
+ *  - functional rules → data model: every `dataModelRefs` entry resolves to a
+ *    real table (`order`) or column (`order.status`) in chapter 2 or the base
+ *    data model;
  *  - base foundations: a local data-model entity must not redefine a table the
  *    base data model already defines (the base layers are read-only context);
  *  - state machine: every transition's *Use case* column names a real UC
@@ -133,6 +136,26 @@ export function validateCrossReferences(doc: DocumentModel): Issue[] {
           ? `${ref} is exercised by no use case — link it from chapter 3 ("rules exercised") or remove it.`
           : `${ref} is not linked from any use case — non-functional requirements may constrain the whole spec; consider stating where.`,
         [rule.id])
+    }
+  }
+
+  // --- functional rules → data model (chapter 6 references into chapter 2) ----
+  // A rule may constrain a table (`order`) or a column (`order.status`); each
+  // reference must resolve against the effective data model — the local chapter
+  // 2 ∪ the base data model — so a rule can never point at something that does
+  // not exist.
+  for (const rule of rules) {
+    for (const ref of rule.dataModelRefs ?? []) {
+      const clean = ref.trim()
+      if (!clean) continue
+      const resolution = resolveDataModelRef(doc, clean)
+      if (!resolution.ok) {
+        push('error', resolution.reason === 'unknown-attribute' ? 'rule-unknown-attribute' : 'rule-unknown-entity', 'rules',
+          resolution.reason === 'unknown-attribute'
+            ? `Rule ${rule.ref} constrains "${clean}" — the data model (chapter 2) has no such column.`
+            : `Rule ${rule.ref} constrains "${clean}" — the data model (chapter 2) has no such table.`,
+          [rule.id])
+      }
     }
   }
 

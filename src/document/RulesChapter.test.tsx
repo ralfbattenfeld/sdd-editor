@@ -108,3 +108,29 @@ describe('RulesChapter — base rules foundation', () => {
     expect(useSdd.getState().doc.base?.rules).toBeUndefined()
   })
 })
+
+describe('RulesChapter — constrains (data-model references)', () => {
+  it('adds and removes data-model references through the field', () => {
+    useSdd.getState().loadSample('order')
+    const { container } = render(<RulesChapter />)
+    const card = container.querySelector('.rule-card')!
+    fireEvent.click(Array.from(card.querySelectorAll('button')).find(b => b.textContent?.includes('+ Add data-model reference'))!)
+    expect(useSdd.getState().doc.rules[0].dataModelRefs).toEqual([''])
+
+    fireEvent.change(card.querySelector('input[aria-label="Data model reference"]')!, { target: { value: 'order.status' } })
+    expect(useSdd.getState().doc.rules[0].dataModelRefs).toEqual(['order.status'])
+
+    const row = card.querySelector('.uc-row')!
+    fireEvent.click(Array.from(row.querySelectorAll('button')).find(b => b.textContent === '✕')!)
+    expect(useSdd.getState().doc.rules[0].dataModelRefs).toEqual([])
+  })
+
+  it('highlights a reference that does not resolve, and not one that does', () => {
+    useSdd.getState().loadSample('order')
+    useSdd.getState().updateRule(useSdd.getState().doc.rules[0].id, { dataModelRefs: ['nonexistent.col', 'order.status'] })
+    const { container } = render(<RulesChapter />)
+    const inputs = Array.from(container.querySelectorAll('input[aria-label="Data model reference"]'))
+    expect(inputs[0].className).toContain('has-issue') // nonexistent.col
+    expect(inputs[1].className).not.toContain('has-issue') // order.status
+  })
+})

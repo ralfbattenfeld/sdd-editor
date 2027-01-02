@@ -1,6 +1,7 @@
 import { useSdd } from '../store'
 import { StartHere } from './StartHere'
 import { useBaseLoader } from '../useBaseLoader'
+import { resolveDataModelRef } from '../base'
 
 /**
  * Chapter 6 — structured functional rules, aligned with the my-sdd Business
@@ -12,6 +13,7 @@ import { useBaseLoader } from '../useBaseLoader'
  * the rules are comfortable to write and read.
  */
 export function RulesChapter() {
+  const doc = useSdd(s => s.doc)
   const rules = useSdd(s => s.doc.rules)
   const addRule = useSdd(s => s.addRule)
   const updateRule = useSdd(s => s.updateRule)
@@ -133,6 +135,30 @@ export function RulesChapter() {
                   rows={2}
                 />
               </label>
+
+              <div className="uc-field">
+                <div className="uc-field-title">Constrains (data model)</div>
+                {(rule.dataModelRefs ?? []).length === 0 && (
+                  <p className="hint">No data-model references yet — name a table (order) or a column (order.status) this rule constrains.</p>
+                )}
+                {(rule.dataModelRefs ?? []).map((ref, i) => {
+                  const dangling = ref.trim() !== '' && !resolveDataModelRef(doc, ref).ok
+                  return (
+                    <div className="uc-row" key={i}>
+                      <input
+                        className={`uc-ref-input${dangling ? ' has-issue' : ''}`}
+                        value={ref}
+                        onChange={e => updateRule(rule.id, { dataModelRefs: (rule.dataModelRefs ?? []).map((r, j) => (j === i ? e.target.value : r)) })}
+                        placeholder="order.status"
+                        aria-label="Data model reference"
+                        title={dangling ? `"${ref.trim()}" is not a table or column of the data model (chapter 2)` : undefined}
+                      />
+                      <button title="Remove" onClick={() => updateRule(rule.id, { dataModelRefs: (rule.dataModelRefs ?? []).filter((_, j) => j !== i) })}>✕</button>
+                    </div>
+                  )
+                })}
+                <button className="add-row" onClick={() => updateRule(rule.id, { dataModelRefs: [...(rule.dataModelRefs ?? []), ''] })}>+ Add data-model reference</button>
+              </div>
             </section>
           )
         })}

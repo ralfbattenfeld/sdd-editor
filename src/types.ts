@@ -107,6 +107,15 @@ export interface FunctionalRule {
   description: string
   /** regulation / stakeholder / decision. */
   source: string
+  /**
+   * Data-model elements this rule constrains, as qualified references:
+   * `order` (a table) or `order.status` (a column of that table). Optional —
+   * not every rule constrains a column. The cross-chapter checks resolve each
+   * reference against the data model (chapter 2, or the base data model), so a
+   * rule can never point at a table or column that does not exist. Enum values
+   * (`order_status.paid`) arrive with first-class enums (phase 2).
+   */
+  dataModelRefs?: string[]
 }
 
 /**

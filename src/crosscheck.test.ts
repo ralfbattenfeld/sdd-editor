@@ -244,6 +244,64 @@ describe('sequence diagrams (chapter 4)', () => {
   })
 })
 
+describe('functional rules → data model references', () => {
+  it('accepts references to real tables and columns', () => {
+    const d = doc()
+    d.rules[0].dataModelRefs = ['order', 'order.status']
+    const issues = validateCrossReferences(d)
+    expect(issues.some(i => i.code === 'rule-unknown-entity' || i.code === 'rule-unknown-attribute')).toBe(false)
+  })
+
+  it('flags a reference to a table that does not exist', () => {
+    const d = doc()
+    d.rules[0].dataModelRefs = ['nonexistent_table']
+    const issue = validateCrossReferences(d).find(i => i.code === 'rule-unknown-entity')
+    expect(issue?.severity).toBe('error')
+    expect(issue?.message).toContain('nonexistent_table')
+    expect(issue?.targetIds).toEqual([d.rules[0].id])
+  })
+
+  it('flags a reference to a column that does not exist', () => {
+    const d = doc()
+    d.rules[0].dataModelRefs = ['order.nonexistent_column']
+    const issue = validateCrossReferences(d).find(i => i.code === 'rule-unknown-attribute')
+    expect(issue?.severity).toBe('error')
+    expect(issue?.message).toContain('order.nonexistent_column')
+  })
+
+  it('flags a column reference whose table does not exist', () => {
+    const d = doc()
+    d.rules[0].dataModelRefs = ['nonexistent_table.col']
+    expect(validateCrossReferences(d).some(i => i.code === 'rule-unknown-entity')).toBe(true)
+  })
+
+  it('resolves references against the base data model', () => {
+    const d = doc()
+    d.base = {
+      dataModel: {
+        title: 'Platform', version: 'v1',
+        content: {
+          name: 'P',
+          entities: [{
+            id: 'be', name: 'platform_user', note: '',
+            attributes: [{ id: 'a', name: 'email', type: 'varchar', pk: false, notNull: false, unique: false, increment: false, default: '', note: '' }],
+            position: { x: 0, y: 0 },
+          }],
+          relationships: [],
+        },
+      },
+    }
+    d.rules[0].dataModelRefs = ['platform_user', 'platform_user.email']
+    expect(validateCrossReferences(d).some(i => i.code === 'rule-unknown-entity' || i.code === 'rule-unknown-attribute')).toBe(false)
+  })
+
+  it('ignores empty references', () => {
+    const d = doc()
+    d.rules[0].dataModelRefs = ['', '  ']
+    expect(validateCrossReferences(d).some(i => i.code === 'rule-unknown-entity' || i.code === 'rule-unknown-attribute')).toBe(false)
+  })
+})
+
 describe('base foundations (optional embedded layers)', () => {
   /** A document carrying both base layers — data model "platform_user", rule BR-90. */
   function withBase(): DocumentModel {

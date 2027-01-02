@@ -78,6 +78,38 @@ export function baseDataModelFromDocument(source: DocumentModel, filename = ''):
   return { ...baseMeta(source, filename), content: source.datamodel }
 }
 
+/** The outcome of resolving a rule's data-model reference. */
+export type DataModelRefResolution =
+  | { ok: true; kind: 'entity' | 'attribute' }
+  | { ok: false; reason: 'unknown-entity' | 'unknown-attribute' }
+
+/**
+ * Resolve one of a rule's data-model references against the *effective* data
+ * model — the local chapter 2 ∪ the base data model, so a rule may point into
+ * either. The grammar (phase 1): `order` is a table, `order.status` a column of
+ * that table. Names match case-insensitively, like the entity-name uniqueness
+ * check. Enum values (`order_status.paid`) need first-class enums (phase 2);
+ * until then `X.Y` is read as entity `X`, column `Y`.
+ */
+export function resolveDataModelRef(doc: DocumentModel, ref: string): DataModelRefResolution {
+  const clean = ref.trim()
+  const entities = [...doc.datamodel.entities, ...(baseDataModel(doc)?.entities ?? [])]
+  const findEntity = (name: string) =>
+    entities.find(e => e.name.trim().toLowerCase() === name.trim().toLowerCase())
+
+  const dot = clean.indexOf('.')
+  if (dot === -1) {
+    // a bare name — a table reference
+    return findEntity(clean) ? { ok: true, kind: 'entity' } : { ok: false, reason: 'unknown-entity' }
+  }
+  // `entity.attribute` — the column of that table
+  const entity = findEntity(clean.slice(0, dot))
+  if (!entity) return { ok: false, reason: 'unknown-entity' }
+  const attribute = clean.slice(dot + 1).trim()
+  const hasAttr = entity.attributes.some(a => a.name.trim().toLowerCase() === attribute.toLowerCase())
+  return hasAttr ? { ok: true, kind: 'attribute' } : { ok: false, reason: 'unknown-attribute' }
+}
+
 /** Embed the source document's functional rules as this document's base rules. */
 export function baseRulesFromDocument(source: DocumentModel, filename = ''): BaseLayer<FunctionalRule[]> {
   return { ...baseMeta(source, filename), content: source.rules }
